@@ -180,6 +180,11 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 .btn.danger-o{border-color:#f3c2c2;color:var(--red)}.btn.danger{background:var(--red);border-color:var(--red);color:#fff}
 .modal-bg{position:fixed;inset:0;background:rgba(10,20,30,.5);z-index:95;display:flex;align-items:center;justify-content:center;padding:16px}
 .modal{background:#fff;border-radius:16px;padding:18px 20px;max-width:440px;width:100%}.modal h3{margin:0 0 8px;color:var(--red)}.modal ul{padding-left:18px;color:#344054;font-size:14px}
+.proof{display:flex;gap:10px;align-items:center;margin-top:10px;padding:10px;border:1.5px dashed #cbd5e1;border-radius:12px;background:#f8fafc;font-size:14px}
+.proof.need{border-color:#f59e0b;background:#fffbeb}.proof.ok{border-style:solid;border-color:#86efac;background:#f0fdf4}
+.proof label.btn{flex:0 0 auto;cursor:pointer}
+.pthumb{width:44px;height:60px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
+.pfull{max-width:100%;border-radius:10px;border:1px solid var(--line);margin:6px 0}
 /* misc */
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#16202c;color:#fff;padding:10px 16px;border-radius:10px;z-index:99;display:none;max-width:90vw;font-size:14px}
 #toast.err{background:var(--red)}
@@ -214,7 +219,8 @@ const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)
 
 const DAILY_TARGET = 20;          // calls per rep per day
 const CALL_VIA_WHATSAPP = true;   // mobile numbers: Call opens WhatsApp (landlines always use a normal call)
-const REQUIRE_CALL_TAP = true;    // reps must tap Call before they can save a result
+const REQUIRE_CALL_TAP = true;
+const REQUIRE_PROOF = true;       // Send Details: rep must upload a screenshot of the sent WhatsApp message    // reps must tap Call before they can save a result
 const INTERESTED_FOLLOWUP_DAYS = 2; // Send Details -> follow up again after this many days
 const IDLE_MINUTES = 30;          // auto logout after this much inactivity
 
@@ -343,8 +349,9 @@ const GROUPS = {
            subs:[], value:'Send Details'}
 };
 const PICKERS = ['Boss / Owner', 'Other (staff)'];
-const needsPicker = d => d.group === 'neg' || d.group === 'send';
-const draftReady = d => !!d.response && (!needsPicker(d) || !!d.picked) && (!needsCall(lead(S.open)) || !!(S.call && S.call.tapped));
+const needsPicker = d => false;   // 'Who picked up' card removed
+const needsProof = d => S.role === 'rep' && REQUIRE_PROOF && d.response === 'Send Details' && !!waLink(lead(S.open));
+const draftReady = d => !!d.response && (!needsCall(lead(S.open)) || !!(S.call && S.call.tapped)) && (!needsProof(d) || !!d.proof);
 
 /* ===== Call tracking: Call tap + time away from the app (≈ time in the dialer) ===== */
 function onCallTap(id){
@@ -450,6 +457,7 @@ function leadBody(l){
       ${admin ? `${l.address ? `<div class="kv"><b>Address</b>${esc(l.address)}</div>` : ''}
         ${l.rating!=='' ? `<div class="kv"><b>Google</b>★ ${l.rating} · ${l.reviews} reviews</div>` : ''}
         <div class="kv"><b>Attempts</b>${l.attempts}${l.updated ? ` · last ${esc(l.updated)} by ${esc(l.updatedBy)}` : ''}</div>
+        ${l.totalCallSecs ? `<div class="kv"><b>Time spent</b>⏱ ${fmtSecs(l.totalCallSecs)} total · last call ${fmtSecs(l.lastCallSecs)}</div>` : ''}
         ${l.snippet ? `<div class="quote">“${esc(l.snippet)}”</div>` : ''}` : ''}
     </div>
     ${admin ? `<div class="box"><h4>Admin</h4><div class="grid2">
@@ -465,6 +473,9 @@ function leadBody(l){
         <div class="ri"><span>🎙 ${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="playRec('${r.id}', this)">▶ Play</button></div>`).join('')}
         <audio id="player" controls style="display:none"></audio></div>` : ''}
     </div>
+    ${l.proofs && l.proofs.length ? `<div class="box"><h4>📸 WhatsApp screenshots</h4>${l.proofs.slice().reverse().map(r => `
+      <div class="ri"><span>${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="viewProof('${r.id}', this)">View</button></div>
+      <div id="pv_${r.id}"></div>`).join('')}</div>` : ''}
     ${l.notes ? `<div class="box"><h4>History</h4><div class="hist">${esc(l.notes)}</div></div>` : ''}`;
 }
 
@@ -474,13 +485,14 @@ function waLink(l){
     : (REP_WA_TEMPLATES[repKey(S.name)] || WA_TEMPLATE).replace('{rep}', cap(S.name)).replace('{business}', l.name).replace('{website}', WEBSITE_URL));
   return `https://wa.me/${wa}?text=${msg}`;
 }
+const fmtSecs = n => { n = Math.max(0, Math.round(n || 0)); return n < 60 ? n + 's' : Math.floor(n / 60) + 'm ' + String(n % 60).padStart(2, '0') + 's'; };
 function renderCallState(){
   const el = $('#callstate'), l = lead(S.open); if (!el || !l || S.role !== 'rep' || !l.phone) return;
   if (!waNum(l.phone)) { el.innerHTML = ''; return; }   // landline: no check
   const c = S.call && S.call.id === l.id ? S.call : null;
   const viaWa = CALL_VIA_WHATSAPP && !!waNum(l.phone);
   el.innerHTML = !c || !c.tapped ? (REQUIRE_CALL_TAP ? `<div class="cs need">Tap <b>${viaWa ? 'WhatsApp Call' : 'Call'}</b> first${viaWa ? ' — WhatsApp opens, then tap the 📞 icon at the top' : ''} — then choose the result.</div>` : '')
-    : `<div class="cs ok">✓ Called${c.awayMs ? ' · ' + Math.round(c.awayMs/1000) + 's on the phone' : ''}</div>`;
+    : `<div class="cs ok">✓ ${viaWa ? 'WhatsApp opened' : 'Dialer opened'} · ⏱ Time spent: ${fmtSecs(Math.round((c.awayMs || 0) / 1000))}</div>`;
 }
 function renderCards(){
   renderCallState();
@@ -501,12 +513,33 @@ function renderCards(){
   box.innerHTML = `
     <div class="box"><h4>1 · Call result</h4>
       <div class="mc"><div class="mcl">${grp('noresp')}${grp('neg')}</div><div class="mcr">${grp('send')}</div></div>
-      ${g === 'send' && S.role === 'rep' && waLink(lead(S.open)) && (!needsCall(lead(S.open)) || (S.call && S.call.tapped)) ? `<a class="btn wa wafull" target="_blank" href="${waLink(lead(S.open))}">💬 Send details on WhatsApp</a>` : ''}
+      ${g === 'send' && S.role === 'rep' && waLink(lead(S.open)) && (!needsCall(lead(S.open)) || (S.call && S.call.tapped)) ? `<a class="btn wa wafull" target="_blank" href="${waLink(lead(S.open))}" onclick="S.draft.waOpened=true;setTimeout(renderCards,300)">💬 Send details on WhatsApp</a>
+        <div class="proof ${d.proof ? 'ok' : (d.waOpened ? 'need' : '')}">
+          ${d.proof ? `<img class="pthumb" src="${d.proof}" alt="screenshot"><div style="flex:1"><b>✓ Screenshot added</b><div class="hint">Proof that the message was sent</div></div>
+              <label class="btn sm">Change<input type="file" accept="image/*" hidden onchange="pickProof(this)"></label>`
+            : `<div style="flex:1"><b>📸 Upload a screenshot of the sent message</b> <span class="req">required</span>
+                <div class="hint">After sending on WhatsApp, take a screenshot and add it here to unlock Save &amp; next.</div></div>
+              <label class="btn sm primary">Add screenshot<input type="file" accept="image/*" hidden onchange="pickProof(this)"></label>`}
+        </div>` : ''}
       ${fu}
-    </div>
-    <div class="box ${off ? 'off' : need ? 'need' : ''}"><h4>2 · Who picked up? ${off ? '<span class="opt">not needed — no answer</span>' : '<span class="req">required</span>'}</h4>
-      <div class="pick">${PICKERS.map(p => `<button ${off ? 'disabled' : ''} class="${d.picked===p?'on':''}" onclick="pickWho('${p}')">${p.startsWith('Boss')?'👔':'🧑‍💼'} ${p}</button>`).join('')}</div></div>`;
+    </div>`;
   const sb = $('#savebtn'); if (sb) sb.disabled = !draftReady(d);
+}
+function pickProof(inp){
+  const f = inp.files && inp.files[0]; inp.value = '';
+  if (!f) return;
+  if (!/^image\//.test(f.type)) return toast('Please choose an image (screenshot)', true);
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const max = 1080, k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    S.draft.proof = c.toDataURL('image/jpeg', 0.7);
+    renderCards();
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast('Could not read that image', true); };
+  img.src = url;
 }
 function pickGroup(key){
   const d = S.draft, G = GROUPS[key];
@@ -514,6 +547,7 @@ function pickGroup(key){
   else if (d.group === key && key === 'send') { d.group = ''; d.response = ''; }
   else { d.group = key; d.response = G.value || ''; }
   if (!needsPicker(d)) d.picked = '';
+  if (d.group !== 'send') { d.proof = ''; d.waOpened = false; }
   if (d.group === 'noresp' && (!d.followUp || d.followUp < S.today)) d.followUp = addDays(1);
   if (d.group === 'send' && (!d.followUp || d.followUp <= S.today)) d.followUp = addDays(INTERESTED_FOLLOWUP_DAYS);
   if (d.group === 'neg') d.followUp = '';
@@ -547,7 +581,7 @@ async function saveLead(next){
   if (!l) return;
   if (rec.mr && rec.mr.state === 'recording') return toast('Stop the recording first', true);
   if (d.group && !d.response) return toast('Choose: ' + GROUPS[d.group].subs.map(x => x[0]).join(' or '), true);
-  if (d.response && needsPicker(d) && !d.picked) return toast('Select who picked up the call', true);
+  if (d.response && needsProof(d) && !d.proof) return toast('Add a screenshot of the sent WhatsApp message first', true);
   const adminChange = admin && (d.rep !== l.rep || d.status !== l.status);
   const fuChange = d.followUp !== (l.followUp || '');
   if (!admin && !d.response) return toast('Select the call result first', true);
@@ -609,7 +643,8 @@ function applyLocal(l, d){            // what the server will do, so the queue m
 }
 async function repSave(l, d){
   const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(),
-    payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: d.picked, call: callInfo(l.id)}, rec: null};
+    payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: d.picked, call: callInfo(l.id), hasProof: !!d.proof}, rec: null,
+    proof: d.proof ? {b64: d.proof.split(',')[1], mime: 'image/jpeg'} : null};
   item.payload.opId = item.opId;
   setSaveBtn('saving');
   try {
@@ -632,6 +667,10 @@ async function sendItem(item){
     if (item.rec && !item.recDone) {
       const u = await api('uploadRecording', S.token, item.id, item.rec.b64, item.rec.mime, item.opId + 'r');
       item.recDone = true; item.rec = {done: true}; replaceLead(u); saveQueue();
+    }
+    if (item.proof && !item.proofDone) {
+      const u = await api('uploadProof', S.token, item.id, item.proof.b64, item.proof.mime, item.opId + 'p');
+      item.proofDone = true; item.proof = {done: true}; replaceLead(u); saveQueue();
     }
     replaceLead(await api('saveUpdate', S.token, item.id, item.payload));
     QUEUE = QUEUE.filter(x => x.opId !== item.opId); saveQueue();
@@ -721,6 +760,13 @@ function pickFile(inp){
   renderRec();
 }
 function blobToB64(b){ return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); }); }
+async function viewProof(id, btn){
+  const el = $('#pv_' + id); if (!el) return;
+  if (el.innerHTML) { el.innerHTML = ''; btn.textContent = 'View'; return; }
+  btn.disabled = true; btn.textContent = 'Loading…';
+  try { const r = await api('getRecording', S.token, id); el.innerHTML = `<img class="pfull" src="data:${r.mime};base64,${r.b64}">`; btn.textContent = 'Hide'; }
+  catch(e){ toast(e.message, true); btn.textContent = 'View'; } finally { btn.disabled = false; }
+}
 async function playRec(id, btn){
   const p = $('#player'); if (!p) return;
   if (!S.audioCache[id]) {
@@ -778,7 +824,7 @@ function paneDash(){
       <button class="btn danger-o" onclick="askForceRebalance()">⚠ Force rebalance (incl. follow-ups)</button></div>
     <div class="hint" style="margin-top:6px">Shares out leads nobody has called yet so every active rep has about the same number. Leads already worked on stay with their rep. Runs automatically when you add, switch on or switch off a rep.</div></div>
   <div class="box"><h4>Team performance</h4><div class="tbl" style="max-height:none"><table>
-    <tr><th>Rep</th><th class="num">Assigned</th><th class="num">Not called</th><th class="num">Due</th><th class="num">Follow-up</th><th class="num">Interested</th><th class="num">Won</th><th class="num">Lost/Dead</th><th class="num">🎙</th><th class="num">Calls today</th><th class="num" title="Average seconds on the phone after tapping Call">Avg call</th><th class="num" title="Results saved without tapping Call, or 'picked up' with a call under 15 seconds">⚠ Flags</th><th style="min-width:110px">Progress</th></tr>
+    <tr><th>Rep</th><th class="num">Assigned</th><th class="num">Not called</th><th class="num">Due</th><th class="num">Follow-up</th><th class="num">Interested</th><th class="num">Won</th><th class="num">Lost/Dead</th><th class="num">🎙</th><th class="num">Calls today</th><th class="num" title="Average seconds on the phone after tapping Call">Avg call</th><th class="num" title="Results saved without tapping Call, or an answered result with under 10 seconds away from the app">⚠ Flags</th><th style="min-width:110px">Progress</th></tr>
     ${rows.map((r,i) => `<tr class="click" onclick="S.tab='leads';S.af={rep:S._dashReps[${i}],status:'',q:''};renderAdmin()">
       <td><b>${esc(r.name)}</b>${r.active===false?' <span class="hint">(inactive)</span>':''}${r.active===undefined?' <span class="hint" style="color:var(--red)">(not in team — reassign these)</span>':''}</td><td class="num">${r.total}</td><td class="num">${r.fresh}</td>
       <td class="num" style="color:${r.due?'var(--red)':''}">${r.due}</td><td class="num">${r.fol}</td><td class="num">${r.hot}</td><td class="num">${r.won}</td><td class="num">${r.lost}</td>
@@ -858,13 +904,14 @@ function renderLeadTable(){
     <button class="btn sm primary" onclick="doBulk()">Apply</button><button class="btn sm" onclick="S.sel.clear();renderLeadTable()">Clear</button></div>` : '';
   const all = L.length && L.every(l => S.sel.has(l.id));
   $('#ltable').innerHTML = `<div class="hint" style="margin-bottom:6px">${L.length} leads</div><div class="tbl"><table>
-    <tr><th><input type="checkbox" ${all?'checked':''} onchange="toggleAll(this.checked)"></th><th>ID</th><th>Business</th><th>Phone</th><th>Rep</th><th>Status</th><th>Last result</th><th>Follow-up</th><th class="num">🎙</th><th>Updated</th></tr>
+    <tr><th><input type="checkbox" ${all?'checked':''} onchange="toggleAll(this.checked)"></th><th>ID</th><th>Business</th><th>Phone</th><th>Rep</th><th>Status</th><th>Last result</th><th>Follow-up</th><th class="num" title="Time spent on this lead (all calls) · last call">⏱ Time</th><th class="num">🎙</th><th>Updated</th></tr>
     ${L.map(l => `<tr class="click" onclick="openLead('${l.id}')">
       <td onclick="event.stopPropagation()"><input type="checkbox" ${S.sel.has(l.id)?'checked':''} onchange="toggleSel('${l.id}',this.checked)"></td>
       <td class="hint">${l.id}</td><td><b>${esc(l.name)}</b> ${cpBtn(l.name,'Name')}<div class="hint">${esc(l.category)}</div></td>
       <td style="white-space:nowrap">${l.phone ? esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : '<span class="hint">—</span>'}</td><td>${esc(l.rep) || '<span class="hint">—</span>'}</td>
       <td>${badge(l.status)}</td><td>${esc(l.response)}</td>
       <td style="white-space:nowrap;color:${isDue(l)?'var(--red)':''}">${fmtDate(l.followUp)}</td>
+      <td class="num" style="white-space:nowrap">${l.totalCallSecs ? fmtSecs(l.totalCallSecs) + (l.attempts > 1 ? `<div class="hint">last ${fmtSecs(l.lastCallSecs)}</div>` : '') : ''}</td>
       <td class="num">${l.recordings.length || ''}</td><td class="hint" style="white-space:nowrap">${esc(l.updated)}${l.updatedBy?'<br>'+esc(l.updatedBy):''}</td></tr>`).join('')}
   </table></div>`;
 }
