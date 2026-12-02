@@ -162,6 +162,24 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 .compact .og{padding:9px 10px}
 .compact .pick button{padding:10px 8px}
 .compact{padding-bottom:4px}
+.telnum{font-size:17px;font-weight:800;color:var(--ink);white-space:nowrap}
+.btn.callbtn.sim{background:#1d4ed8;border-color:#1d4ed8}
+.btn.callbtn{background:#15803d;border-color:#15803d;color:#fff;padding:9px 18px;font-size:15px;border-radius:10px;flex:0 0 auto}
+.cs{font-size:12px;margin-top:6px;border-radius:8px;padding:5px 8px}.cs.need{background:#fff7ed;color:#9a3412}.cs.ok{background:#ecfdf3;color:#166534}
+.btn.wafull{display:flex;width:100%;margin-top:10px;padding:10px}
+.btn.saving{background:#64748b;border-color:#64748b}.btn.failed{background:var(--red);border-color:var(--red)}
+.spin.sm{width:14px;height:14px;border-width:2px;display:inline-block;vertical-align:-2px}
+.doneov{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;background:rgba(243,245,248,.85);animation:fi .15s}
+.doneb{background:#fff;border-radius:18px;padding:22px 28px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.12);max-width:80vw}
+.doneb .big{font-size:44px;line-height:1;color:var(--green);margin-bottom:6px}.doneov.wait .big{color:var(--amber)}
+@keyframes fi{from{opacity:0}to{opacity:1}}
+.syncbar{background:#fff7ed;border-bottom:1px solid #fed7aa;color:#9a3412;padding:8px 14px;font-size:13px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.box.stale{border-color:#fcd34d;background:#fffdf5}
+.sr{display:flex;gap:10px;align-items:center;padding:7px 4px;border-top:1px solid var(--line);cursor:pointer;font-size:14px}.sr:hover{background:#fff7e0}
+.sr b{flex:1}.sr .age{font-weight:800;color:var(--red);min-width:34px;text-align:right}
+.btn.danger-o{border-color:#f3c2c2;color:var(--red)}.btn.danger{background:var(--red);border-color:var(--red);color:#fff}
+.modal-bg{position:fixed;inset:0;background:rgba(10,20,30,.5);z-index:95;display:flex;align-items:center;justify-content:center;padding:16px}
+.modal{background:#fff;border-radius:16px;padding:18px 20px;max-width:440px;width:100%}.modal h3{margin:0 0 8px;color:var(--red)}.modal ul{padding-left:18px;color:#344054;font-size:14px}
 /* misc */
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#16202c;color:#fff;padding:10px 16px;border-radius:10px;z-index:99;display:none;max-width:90vw;font-size:14px}
 #toast.err{background:var(--red)}
@@ -179,11 +197,12 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 
 <script>
 /* ===== Settings you may edit ===== */
+const WEBSITE_URL = "https://therbsolutions.github.io/luma-demo/?v=5";   // added to the reps' WhatsApp message
 const API_URL = "https://script.google.com/macros/s/AKfycbyIXLq2uho852EXufu40nFn7O8kPfT92iZwqz1YQfm9dBef-Nl3dRWSE_fhcnGyHsuL/exec";
-const WA_TEMPLATE = "Assalam-o-Alaikum!\n\nI am a Business Development Representative at The RBs Solutions. I'd like to introduce Luma ERP, our all-in-one business management software built on a Python framework trusted by 10,000+ companies worldwide.\n\nStreamline your accounting, inventory, sales and operations in one place with zero per-user licensing fees, for only Rs. 7,500/month.\n\nFree trial for 1 week available.";
+const WA_TEMPLATE = "Assalam-o-Alaikum!\n\nI am a Business Development Representative at The RBs Solutions. I'd like to introduce Luma ERP, our all-in-one business management software built on a Python framework trusted by 10,000+ companies worldwide.\n\nStreamline your accounting, inventory, sales and operations in one place with zero per-user licensing fees, for only Rs. 7,500/month.\n\nFree trial for 1 week available.\n\nLearn more: {website}";
 const ADMIN_WA_TEMPLATE = "Assalam-o-Alaikum!\n\nI am Rameez Butt, Owner of The RBs Solutions. Hum ap keh demo par kaam kar raheh hai, Insha'Allah, kaal subah ap kouh send kardeh geh demo of our Luma ERP Software.";
 // Per-rep WhatsApp message (key = rep login name in lowercase). Reps not listed use WA_TEMPLATE.
-const AHMED_WA = "Assalam-o-Alaikum!\n\nI am a Business Development Representative at The RBs Solutions. I'd like to introduce Luma ERP, our all-in-one business management software.\n\nStreamline your accounting, inventory, sales and operations in one place with zero per-user licensing fees, for only Rs. 15,000/month.\n\nFree trial for 1 week available.";
+const AHMED_WA = "Assalam-o-Alaikum!\n\nI am a Business Development Representative at The RBs Solutions. I'd like to introduce Luma ERP, our all-in-one business management software.\n\nStreamline your accounting, inventory, sales and operations in one place with zero per-user licensing fees, for only Rs. 15,000/month.\n\nFree trial for 1 week available.\n\nLearn more: {website}";
 const REP_WA_TEMPLATES = { 'ahmed': AHMED_WA, 'ahmed sis': AHMED_WA };
 
 // Commission = 10% of the monthly price of each closed (Won) deal
@@ -194,6 +213,9 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const DAILY_TARGET = 20;          // calls per rep per day
+const CALL_VIA_WHATSAPP = true;   // mobile numbers: Call opens WhatsApp (landlines always use a normal call)
+const REQUIRE_CALL_TAP = true;    // reps must tap Call before they can save a result
+const INTERESTED_FOLLOWUP_DAYS = 2; // Send Details -> follow up again after this many days
 const IDLE_MINUTES = 30;          // auto logout after this much inactivity
 
 /* ===== State ===== */
@@ -228,9 +250,13 @@ function api(fn, ...args){
   if (IN_GAS) return new Promise((res, rej) => {
     google.script.run.withSuccessHandler(res).withFailureHandler(e => rej(fail((e && e.message) || e)))[fn](...args);
   });
-  return fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args})})
-    .then(r => r.json(), () => { throw fail('No internet / server not reachable'); })
-    .then(j => { if (!j.ok) throw fail(j.error); return j.data; });
+  const netErr = () => { const e = new Error('No internet / server not reachable'); e.net = true; return e; };
+  const ctl = window.AbortController ? new AbortController() : null;
+  const timer = ctl && setTimeout(() => ctl.abort(), 30000);
+  return fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args}), signal: ctl ? ctl.signal : undefined})
+    .then(r => Promise.resolve().then(() => r.json()).catch(() => { throw netErr(); }), () => { throw netErr(); })
+    .then(j => { if (!j.ok) throw fail(j.error); return j.data; })
+    .finally(() => timer && clearTimeout(timer));
 }
 
 /* ===== Auth ===== */
@@ -318,9 +344,25 @@ const GROUPS = {
 };
 const PICKERS = ['Boss / Owner', 'Other (staff)'];
 const needsPicker = d => d.group === 'neg' || d.group === 'send';
-const draftReady = d => !!d.response && (!needsPicker(d) || !!d.picked);
+const draftReady = d => !!d.response && (!needsPicker(d) || !!d.picked) && (!needsCall(lead(S.open)) || !!(S.call && S.call.tapped));
 
-function newDraft(l){ S.showFu = false; return {group:'', response:'', picked:'', note:'', followUp:l.followUp || '', rep:l.rep, status:l.status}; }
+/* ===== Call tracking: Call tap + time away from the app (≈ time in the dialer) ===== */
+function onCallTap(id){
+  if (!S.call || S.call.id !== id) S.call = {id, tapped:false, taps:0, awayMs:0, hiddenAt:0};
+  S.call.tapped = true; S.call.taps++; S.call.tapAt = Date.now();
+  setTimeout(() => { renderCards(); }, 300);
+}
+document.addEventListener('visibilitychange', () => {
+  const c = S.call; if (!c || !c.tapped) return;
+  if (document.hidden) c.hiddenAt = Date.now();
+  else if (c.hiddenAt) { c.awayMs += Date.now() - c.hiddenAt; c.hiddenAt = 0; renderCards(); }
+});
+const callInfo = id => { const c = S.call && S.call.id === id ? S.call : null;
+  return {tapped: !!(c && c.tapped), taps: c ? c.taps : 0, awaySec: c ? Math.round(c.awayMs / 1000) : 0}; };
+// Call-tap check only for mobile/WhatsApp numbers; landlines (PTCL) are not checked for now
+const needsCall = l => S.role === 'rep' && REQUIRE_CALL_TAP && !!(l && waNum(l.phone));
+
+function newDraft(l){ S.showFu = false; S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0}; return {group:'', response:'', picked:'', note:'', followUp:l.followUp || '', rep:l.rep, status:l.status}; }
 
 function matchQ(l, q){ q = q.trim().toLowerCase(); if (!q) return true;
   return [l.name, l.phone, l.category, l.address, l.id].join(' ').toLowerCase().includes(q) || (digits(q) && digits(l.phone).includes(digits(q))); }
@@ -376,6 +418,7 @@ function renderRep(){
       <div class="hi">${hit ? `🎯 Target done · ${done} calls` : `Today: ${Math.min(n, DAILY_TARGET)} of ${DAILY_TARGET}`}</div>
       <div class="bar tg"><i style="width:${pct}%"></i></div></div>
     <div style="white-space:nowrap"><button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
+  <div id="syncbar"></div>
   <div class="wrap narrow compact">
     ${l ? `<div id="leadpane">${leadBody(l)}</div>
       <div class="stickyfoot"><button class="btn primary" id="savebtn" onclick="saveLead(true)">Save & next →</button></div>`
@@ -383,21 +426,27 @@ function renderRep(){
         <div class="hint" style="margin-top:6px">${nextFu ? 'Next follow-ups on ' + fmtDate(nextFu) + '.' : 'Ask admin for new leads.'} Tap ⟳ to check again.</div></div>`}
   </div>`;
   if (l) { renderCards(); renderRec(); }
+  renderSyncBar();
+  if (QUEUE.length && !flushing) setTimeout(flushQueue, 500);
 }
 
 /* ===== Shared lead body (rep screen + admin drawer) ===== */
 function leadBody(l){
   const d = S.draft, wa = waNum(l.phone), admin = S.role === 'admin';
   const msg = encodeURIComponent(admin ? ADMIN_WA_TEMPLATE.replace('{business}', l.name)
-                                       : (REP_WA_TEMPLATES[repKey(S.name)] || WA_TEMPLATE).replace('{rep}', cap(S.name)).replace('{business}', l.name));
+                                       : (REP_WA_TEMPLATES[repKey(S.name)] || WA_TEMPLATE).replace('{rep}', cap(S.name)).replace('{business}', l.name).replace('{website}', WEBSITE_URL));
   return `
     <div class="box leadcard">
       <div class="r1"><div style="min-width:0"><div class="lname">${esc(l.name)}${admin ? ' ' + cpBtn(l.name,'Name') : ''}</div><div class="hint">${esc(l.category)}${admin && l.phone ? ' · ' + esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : ''}</div></div>
         ${isDue(l) ? '<span class="badge st-Lost">Follow-up due</span>' : badge(l.status)}</div>
       <div class="phrow">
-        ${l.phone ? `<a class="tel" ${IN_GAS?'target="_blank"':''} href="tel:${digits(l.phone).replace(/^92/,'+92')}">📞 ${esc(l.phone)}</a>` : `<span class="hint">No phone number</span>`}
-        ${wa ? `<a class="btn wa sm2" target="_blank" href="https://wa.me/${wa}?text=${msg}">WhatsApp</a>` : ''}
+        ${l.phone ? `<span class="telnum">${esc(l.phone)}</span>
+          ${wa && CALL_VIA_WHATSAPP
+            ? `<a class="btn callbtn" target="_blank" href="https://wa.me/${wa}" onclick="onCallTap('${l.id}')">📞 WhatsApp Call</a>`
+            : `<a class="btn callbtn sim" ${IN_GAS?'target="_blank"':''} href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="onCallTap('${l.id}')">📞 Call</a>`}` : `<span class="hint">No phone number</span>`}
+        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://wa.me/${wa}?text=${msg}">WhatsApp</a>` : ''}
       </div>
+      <div id="callstate"></div>
       ${admin ? `${l.address ? `<div class="kv"><b>Address</b>${esc(l.address)}</div>` : ''}
         ${l.rating!=='' ? `<div class="kv"><b>Google</b>★ ${l.rating} · ${l.reviews} reviews</div>` : ''}
         <div class="kv"><b>Attempts</b>${l.attempts}${l.updated ? ` · last ${esc(l.updated)} by ${esc(l.updatedBy)}` : ''}</div>
@@ -419,7 +468,22 @@ function leadBody(l){
     ${l.notes ? `<div class="box"><h4>History</h4><div class="hist">${esc(l.notes)}</div></div>` : ''}`;
 }
 
+function waLink(l){
+  const wa = waNum(l.phone); if (!wa) return '';
+  const msg = encodeURIComponent(S.role === 'admin' ? ADMIN_WA_TEMPLATE.replace('{business}', l.name)
+    : (REP_WA_TEMPLATES[repKey(S.name)] || WA_TEMPLATE).replace('{rep}', cap(S.name)).replace('{business}', l.name).replace('{website}', WEBSITE_URL));
+  return `https://wa.me/${wa}?text=${msg}`;
+}
+function renderCallState(){
+  const el = $('#callstate'), l = lead(S.open); if (!el || !l || S.role !== 'rep' || !l.phone) return;
+  if (!waNum(l.phone)) { el.innerHTML = ''; return; }   // landline: no check
+  const c = S.call && S.call.id === l.id ? S.call : null;
+  const viaWa = CALL_VIA_WHATSAPP && !!waNum(l.phone);
+  el.innerHTML = !c || !c.tapped ? (REQUIRE_CALL_TAP ? `<div class="cs need">Tap <b>${viaWa ? 'WhatsApp Call' : 'Call'}</b> first${viaWa ? ' — WhatsApp opens, then tap the 📞 icon at the top' : ''} — then choose the result.</div>` : '')
+    : `<div class="cs ok">✓ Called${c.awayMs ? ' · ' + Math.round(c.awayMs/1000) + 's on the phone' : ''}</div>`;
+}
 function renderCards(){
+  renderCallState();
   const box = $('#cards'); if (!box) return;
   const d = S.draft, g = d.group;
   const grp = key => { const G = GROUPS[key];
@@ -437,6 +501,7 @@ function renderCards(){
   box.innerHTML = `
     <div class="box"><h4>1 · Call result</h4>
       <div class="mc"><div class="mcl">${grp('noresp')}${grp('neg')}</div><div class="mcr">${grp('send')}</div></div>
+      ${g === 'send' && S.role === 'rep' && waLink(lead(S.open)) && (!needsCall(lead(S.open)) || (S.call && S.call.tapped)) ? `<a class="btn wa wafull" target="_blank" href="${waLink(lead(S.open))}">💬 Send details on WhatsApp</a>` : ''}
       ${fu}
     </div>
     <div class="box ${off ? 'off' : need ? 'need' : ''}"><h4>2 · Who picked up? ${off ? '<span class="opt">not needed — no answer</span>' : '<span class="req">required</span>'}</h4>
@@ -450,6 +515,7 @@ function pickGroup(key){
   else { d.group = key; d.response = G.value || ''; }
   if (!needsPicker(d)) d.picked = '';
   if (d.group === 'noresp' && (!d.followUp || d.followUp < S.today)) d.followUp = addDays(1);
+  if (d.group === 'send' && (!d.followUp || d.followUp <= S.today)) d.followUp = addDays(INTERESTED_FOLLOWUP_DAYS);
   if (d.group === 'neg') d.followUp = '';
   renderCards();
 }
@@ -487,6 +553,7 @@ async function saveLead(next){
   if (!admin && !d.response) return toast('Select the call result first', true);
   if (admin && !d.response && !d.note.trim() && !rec.blob && !adminChange && !fuChange) return toast('Nothing to save', true);
 
+  if (!admin) { if (needsCall(l) && !(S.call && S.call.tapped)) return toast('Tap Call first', true); return repSave(l, d); }
   const list = admin ? adminList().map(x => x.id) : [];
   const nextId = list[list.indexOf(l.id) + 1];
   busy(true);
@@ -510,6 +577,93 @@ async function saveLead(next){
     closeLead(); renderMain();
     if (next && nextId && lead(nextId)) openLead(nextId);
   } catch(e){ toast(e.message, true); } finally { busy(false); }
+}
+
+/* ===== Rep save: saving… → saved ✓ (or queued offline) → next lead ===== */
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const STATUS_OF = {'No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested'};
+let QUEUE = loadQueue(), flushing = false;
+function loadQueue(){ try { return JSON.parse(localStorage.getItem('ld_queue') || '[]'); } catch(e){ return []; } }
+function saveQueue(){
+  try { localStorage.setItem('ld_queue', JSON.stringify(QUEUE)); S.queueInMemory = false; }
+  catch(e){ S.queueInMemory = true; }   // too big (recording) — kept in memory, don't close the app
+  renderSyncBar();
+}
+function setSaveBtn(state){
+  const b = $('#savebtn'); if (!b) return;
+  b.classList.remove('saving','failed');
+  if (state === 'saving') { b.disabled = true; b.classList.add('saving'); b.innerHTML = '<span class="spin sm"></span> Saving…'; }
+  else if (state === 'failed') { b.disabled = false; b.classList.add('failed'); b.innerHTML = '⚠ Failed — tap to retry'; }
+  else { b.innerHTML = 'Save & next →'; b.disabled = !draftReady(S.draft); }
+}
+function showDone(ok, text){
+  const o = document.createElement('div'); o.className = 'doneov ' + (ok ? 'ok' : 'wait');
+  o.innerHTML = `<div class="doneb"><div class="big">${ok ? '✓' : '⏳'}</div><b>${ok ? 'Saved' : 'Saved on this phone'}</b><div class="hint">${esc(text)}</div></div>`;
+  document.body.appendChild(o);
+  return new Promise(r => setTimeout(() => { o.remove(); r(); }, 1300));
+}
+function applyLocal(l, d){            // what the server will do, so the queue moves on while offline
+  const to = STATUS_OF[d.response];
+  if (to) l.status = (to === 'Follow-up' && l.status === 'Interested') ? 'Interested' : to;
+  l.response = d.response; l.attempts++; l.followUp = d.followUp || '';
+}
+async function repSave(l, d){
+  const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(),
+    payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: d.picked, call: callInfo(l.id)}, rec: null};
+  item.payload.opId = item.opId;
+  setSaveBtn('saving');
+  try {
+    if (rec.blob) item.rec = {b64: await blobToB64(rec.blob), mime: (rec.blob.type || 'audio/webm')};
+  } catch(e){ setSaveBtn('failed'); return toast('Could not read the recording', true); }
+  QUEUE.push(item); saveQueue();
+  const res = await sendItem(item);
+  if (res === 'error') { QUEUE = QUEUE.filter(x => x !== item); saveQueue(); setSaveBtn('failed'); return; }
+  // saved on the server, or queued because the internet dropped — either way move on
+  if (res === 'queued') applyLocal(l, d);
+  S.myCalls = (S.myCalls || 0) + 1;
+  resetRec(); S.open = null;
+  const nxt = repQueue()[0];
+  await showDone(res === 'ok', res === 'ok' ? (nxt ? 'Next: ' + nxt.name : 'All done for now') : 'No internet — it will upload automatically. Keep going.');
+  renderRep(); window.scrollTo(0, 0);
+}
+/* returns 'ok' | 'queued' (network problem, kept for retry) | 'error' (server refused, shown to the rep) */
+async function sendItem(item){
+  try {
+    if (item.rec && !item.recDone) {
+      const u = await api('uploadRecording', S.token, item.id, item.rec.b64, item.rec.mime, item.opId + 'r');
+      item.recDone = true; item.rec = {done: true}; replaceLead(u); saveQueue();
+    }
+    replaceLead(await api('saveUpdate', S.token, item.id, item.payload));
+    QUEUE = QUEUE.filter(x => x.opId !== item.opId); saveQueue();
+    return 'ok';
+  } catch(e){
+    if (e.net) { scheduleFlush(); return 'queued'; }
+    if (String(e.message).includes('SESSION_EXPIRED')) return 'queued';
+    toast('Not saved: ' + e.message, true);
+    return 'error';
+  }
+}
+let flushTimer = null;
+function scheduleFlush(){ clearTimeout(flushTimer); flushTimer = setTimeout(flushQueue, 15000); renderSyncBar(); }
+async function flushQueue(){
+  if (flushing || !S.token || S.role !== 'rep') return;
+  const mine = QUEUE.filter(x => repKey(x.rep) === repKey(S.name));
+  if (!mine.length) return renderSyncBar();
+  flushing = true; renderSyncBar();
+  for (const item of mine) {
+    const r = await sendItem(item);
+    if (r === 'queued') break;
+    if (r === 'error') { QUEUE = QUEUE.filter(x => x.opId !== item.opId); saveQueue(); }
+  }
+  flushing = false; renderSyncBar();
+  if (!QUEUE.some(x => repKey(x.rep) === repKey(S.name))) toast('✓ All saved results uploaded');
+}
+window.addEventListener('online', () => flushQueue());
+function renderSyncBar(){
+  const el = $('#syncbar'); if (!el) return;
+  const n = QUEUE.filter(x => S.name && repKey(x.rep) === repKey(S.name)).length;
+  el.innerHTML = n ? `<div class="syncbar">${flushing ? '<span class="spin sm"></span> Uploading…' : '⏳ Retrying sync…'} <b>${n}</b> result${n>1?'s':''} waiting${S.queueInMemory ? ' · keep the app open' : ''}
+      <button class="lnk" onclick="flushQueue()">retry now</button></div>` : '';
 }
 
 /* ===== Recording ===== */
@@ -592,7 +746,7 @@ function renderAdmin(){
 function paneDash(){
   const L = S.leads, n = f => L.filter(f).length;
   const unassigned = L.filter(l => !l.rep && !DONE_ST.includes(l.status));
-  const unPhone = unassigned.filter(l => digits(l.phone)).length;
+  const unPhone = unassigned.filter(l => waNum(l.phone)).length;   // only mobile numbers are auto-assigned
   const reps = S.reps.map(r => r.name);
   L.forEach(l => { if (l.rep && !reps.includes(l.rep)) reps.push(l.rep); });
   const rows = reps.map(name => {
@@ -614,22 +768,59 @@ function paneDash(){
        ['Interested',n(l=>l.status==='Interested')],['Won',n(l=>l.status==='Won')],['Calls logged today',Object.values(S.activity).reduce((a,b)=>a+b,0)]]
       .map(([l,v]) => `<div class="kpi"><div class="n">${v}</div><div class="l">${l}</div></div>`).join('')}
   </div>
+  ${staleHTML()}
   ${boardHTML()}
   <div class="box"><h4>Auto-assign</h4>
-    <div class="recrow"><button class="btn primary" onclick="doAssign()" ${unassigned.length?'':'disabled'}>Assign ${unPhone} unassigned leads (round-robin)</button>
-    <label class="hint"><input type="checkbox" id="incNo"> also assign ${unassigned.length - unPhone} leads with no phone</label></div>
-    <div class="hint" style="margin-top:6px">Each lead goes to the active rep with the fewest open leads, so the team stays balanced.</div></div>
+    <div class="recrow"><button class="btn primary" onclick="doAssign()" ${unassigned.length?'':'disabled'}>Assign ${unPhone} unassigned mobile leads (round-robin)</button>
+    <label class="hint"><input type="checkbox" id="incNo"> also assign the other ${unassigned.length - unPhone} (landline / no phone)</label></div>
+    <div class="hint" style="margin-top:6px">Each lead goes to the active rep with the fewest open leads, so the team stays balanced.</div>
+    <div class="recrow" style="margin-top:10px"><button class="btn" onclick="doRebalance()">⚖ Rebalance leads between reps</button>
+      <button class="btn danger-o" onclick="askForceRebalance()">⚠ Force rebalance (incl. follow-ups)</button></div>
+    <div class="hint" style="margin-top:6px">Shares out leads nobody has called yet so every active rep has about the same number. Leads already worked on stay with their rep. Runs automatically when you add, switch on or switch off a rep.</div></div>
   <div class="box"><h4>Team performance</h4><div class="tbl" style="max-height:none"><table>
-    <tr><th>Rep</th><th class="num">Assigned</th><th class="num">Not called</th><th class="num">Due</th><th class="num">Follow-up</th><th class="num">Interested</th><th class="num">Won</th><th class="num">Lost/Dead</th><th class="num">🎙</th><th class="num">Calls today</th><th style="min-width:110px">Progress</th></tr>
+    <tr><th>Rep</th><th class="num">Assigned</th><th class="num">Not called</th><th class="num">Due</th><th class="num">Follow-up</th><th class="num">Interested</th><th class="num">Won</th><th class="num">Lost/Dead</th><th class="num">🎙</th><th class="num">Calls today</th><th class="num" title="Average seconds on the phone after tapping Call">Avg call</th><th class="num" title="Results saved without tapping Call, or 'picked up' with a call under 15 seconds">⚠ Flags</th><th style="min-width:110px">Progress</th></tr>
     ${rows.map((r,i) => `<tr class="click" onclick="S.tab='leads';S.af={rep:S._dashReps[${i}],status:'',q:''};renderAdmin()">
       <td><b>${esc(r.name)}</b>${r.active===false?' <span class="hint">(inactive)</span>':''}${r.active===undefined?' <span class="hint" style="color:var(--red)">(not in team — reassign these)</span>':''}</td><td class="num">${r.total}</td><td class="num">${r.fresh}</td>
       <td class="num" style="color:${r.due?'var(--red)':''}">${r.due}</td><td class="num">${r.fol}</td><td class="num">${r.hot}</td><td class="num">${r.won}</td><td class="num">${r.lost}</td>
       <td class="num">${r.recs}</td><td class="num">${r.today}</td>
+      <td class="num">${(() => { const c = statFor(r.name); return c && c.tapped ? Math.round(c.awayTotal / c.tapped) + 's' : '—'; })()}</td>
+      <td class="num" style="color:${(statFor(r.name)||{}).flags ? 'var(--red)' : ''}">${(statFor(r.name)||{}).flags || ''}</td>
       <td><div class="bar"><i style="width:${r.total?Math.round(r.done/r.total*100):0}%"></i></div><span class="hint">${r.total?Math.round(r.done/r.total*100):0}% worked</span></td></tr>`).join('')}
   </table></div></div>
   <div class="box"><h4>Call results</h4>${rcs.length ? rcs.map(([k,v]) => `
     <div style="margin:8px 0"><div style="display:flex;justify-content:space-between;font-size:14px"><span>${esc(k)}</span><b>${v}</b></div><div class="bar"><i style="width:${Math.round(v/max*100)}%"></i></div></div>`).join('')
     : '<div class="hint">No calls logged yet.</div>'}</div>`;
+}
+function staleHTML(){
+  const days = S.staleDays || 3;
+  const ageDays = l => l.updatedDay ? Math.floor((new Date(S.today) - new Date(l.updatedDay)) / 86400000) : 99;
+  const L = S.leads.filter(l => l.status === 'Interested' && ageDays(l) > days).sort((a,b) => ageDays(b) - ageDays(a));
+  if (!L.length) return '';
+  return `<div class="box stale"><h4>⏰ Interested leads going cold · ${L.length}</h4>
+    <div class="hint" style="margin-bottom:6px">Interested, but nobody has updated them for more than ${days} days.</div>
+    ${L.slice(0, 15).map(l => `<div class="sr" onclick="openLead('${l.id}')"><b>${esc(l.name)}</b><span class="hint">${esc(l.rep || 'Unassigned')}</span><span class="age">${ageDays(l) >= 99 ? '—' : ageDays(l) + 'd'}</span></div>`).join('')}
+    ${L.length > 15 ? `<div class="hint">…and ${L.length - 15} more (All leads → status Interested)</div>` : ''}</div>`;
+}
+function askForceRebalance(){
+  const m = document.createElement('div'); m.className = 'modal-bg';
+  m.innerHTML = `<div class="modal"><h3>⚠ Force rebalance</h3>
+    <p>This also moves <b>Follow-up</b> leads (people a rep already called) to other reps so everyone has the same number.</p>
+    <ul><li>The new rep won't know the earlier conversation unless they read the History.</li><li>Interested and Won leads never move.</li><li>This can't be undone automatically.</li></ul>
+    <label class="f">Type <b>MOVE</b> to confirm</label><input class="in" id="fmv" autocomplete="off">
+    <div class="recrow" style="margin-top:12px;justify-content:flex-end"><button class="btn" onclick="this.closest('.modal-bg').remove()">Cancel</button>
+      <button class="btn danger" onclick="doForceRebalance(this)">Force rebalance</button></div></div>`;
+  document.body.appendChild(m);
+}
+async function doForceRebalance(btn){
+  if ($('#fmv').value.trim().toUpperCase() !== 'MOVE') return toast('Type MOVE to confirm', true);
+  btn.closest('.modal-bg').remove(); busy(true);
+  try { const n = await api('runRebalance', S.token, true); toast(n ? n + ' leads moved (incl. follow-ups)' : 'Already balanced — nothing to move'); await load(); }
+  catch(e){ toast(e.message, true); } finally { busy(false); }
+}
+async function doRebalance(){
+  busy(true);
+  try { const n = await api('runRebalance', S.token); toast(n ? n + ' uncalled leads moved — team balanced' : 'Already balanced — nothing to move'); await load(); }
+  catch(e){ toast(e.message, true); } finally { busy(false); }
 }
 async function doAssign(){
   busy(true);
@@ -637,6 +828,7 @@ async function doAssign(){
   catch(e){ toast(e.message, true); } finally { busy(false); }
 }
 
+function statFor(name){ const cs = S.callStats || {}; const k = Object.keys(cs).find(x => repKey(x) === repKey(name)); return k ? cs[k] : null; }
 function repNames(){ const n = S.reps.map(r => r.name); S.leads.forEach(l => { if (l.rep && !n.includes(l.rep)) n.push(l.rep); }); return n; }
 function adminList(){
   const f = S.af;
@@ -771,7 +963,9 @@ function paneTeam(){
 }
 async function saveTeam(){
   busy(true);
-  try { const moved = await api('saveReps', S.token, S._team); S._team = null; toast('Team saved' + (moved ? ` · ${moved} leads moved to renamed reps` : '')); await load(); }
+  try { const r = await api('saveReps', S.token, S._team); S._team = null;
+    const moved = typeof r === 'object' ? r.moved : r, reb = typeof r === 'object' ? r.rebalanced : 0;
+    toast('Team saved' + (moved ? ` · ${moved} leads moved to renamed reps` : '') + (reb ? ` · ${reb} leads shared with new team` : '')); await load(); }
   catch(e){ toast(e.message, true); } finally { busy(false); }
 }
 async function savePin(){
