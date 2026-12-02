@@ -204,10 +204,10 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 /* ===== Settings you may edit ===== */
 const WEBSITE_URL = "https://www.youtube.com/watch?v=0o94Gjj-OdU";   // demo video (YouTube) put in the reps' WhatsApp message   // added to the reps' WhatsApp message
 const API_URL = "https://script.google.com/macros/s/AKfycbyIXLq2uho852EXufu40nFn7O8kPfT92iZwqz1YQfm9dBef-Nl3dRWSE_fhcnGyHsuL/exec";
-const WA_TEMPLATE = "Assalam-o-Alaikum!\n\nSoftware demo dekh kar humein batayein 👇\n{website}\n\nI am a Business Development Representative at The RBs Solutions. I'd like to introduce Luma ERP, our all-in-one business management software built on a Python framework trusted by 10,000+ companies worldwide.\n\nStreamline your accounting, inventory, sales and operations in one place with zero per-user licensing fees, for only Rs. 7,500/month.\n\nFree trial for 1 week available.";
+const WA_TEMPLATE = "Assalam-o-Alaikum!\nSoftware demo dekh kar humein batayein, we are waiting for your message.\nOne week FREE Trial beh mileh gah.\n{website}";
 const ADMIN_WA_TEMPLATE = "Assalam-o-Alaikum!\n\nI am Rameez Butt, Owner of The RBs Solutions. Hum ap keh demo par kaam kar raheh hai, Insha'Allah, kaal subah ap kouh send kardeh geh demo of our Luma ERP Software.";
 // Per-rep WhatsApp message (key = rep login name in lowercase). Reps not listed use WA_TEMPLATE.
-const AHMED_WA = "Assalam-o-Alaikum!\n\nSoftware demo dekh kar humein batayein 👇\n{website}\n\nI am a Business Development Representative at The RBs Solutions. I'd like to introduce Luma ERP, our all-in-one business management software.\n\nStreamline your accounting, inventory, sales and operations in one place with zero per-user licensing fees, for only Rs. 15,000/month.\n\nFree trial for 1 week available.";
+const AHMED_WA = WA_TEMPLATE;   // same message for everyone now
 const REP_WA_TEMPLATES = { 'ahmed': AHMED_WA, 'ahmed sis': AHMED_WA };
 
 // Commission = 10% of the monthly price of each closed (Won) deal
