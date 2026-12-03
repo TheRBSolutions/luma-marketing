@@ -185,6 +185,11 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 .proof label.btn{flex:0 0 auto;cursor:pointer}
 .pthumb{width:44px;height:60px;object-fit:cover;border-radius:6px;border:1px solid var(--line)}
 .pfull{max-width:100%;border-radius:10px;border:1px solid var(--line);margin:6px 0}
+.script{margin-top:10px;padding:10px;border-radius:12px;background:#f8fafc;border:1px solid var(--line);font-size:14px}
+.script .msg{background:#ecfdf3;border-radius:10px;padding:8px 10px;margin:6px 0;color:#14532d;white-space:normal}
+.btn.ghost{background:#fff;border-color:var(--line);color:var(--ink)}
+.box.fu1{border-color:#bcd9f5;background:#f5faff}.box.fu3{border-color:#c4b5fd;background:#faf8ff}
+.checks{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:13px;color:var(--mute)}.checks .ok{color:var(--green);font-weight:700}
 /* misc */
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#16202c;color:#fff;padding:10px 16px;border-radius:10px;z-index:99;display:none;max-width:90vw;font-size:14px}
 #toast.err{background:var(--red)}
@@ -211,6 +216,10 @@ const AHMED_WA = WA_TEMPLATE;   // same message for everyone now
 const REP_WA_TEMPLATES = { 'ahmed': AHMED_WA, 'ahmed sis': AHMED_WA };
 
 // Commission = 10% of the monthly price of each closed (Won) deal
+// Follow-up messages (Interested leads)
+const FU_SEEN_WA = "Assalam-o-Alaikum, good morning!\nBas poochna tha, kya phir decide kiya software ke mutaliq?";
+const FU_NOTSEEN_SCRIPT = "Assalam-o-Alaikum! Humne aap ko Luma ERP software ka demo video WhatsApp par share kiya tha, lagta hai aap dekh nahi sake. Aap ka one week FREE trial khatam hone wala hai — 3 minute ka video zaroor dekh lein aur hamein batayein.";
+
 const COMMISSION_RATE = 0.10;
 const PRICE_DEFAULT = 7500;                               // Rs/month quoted by most reps
 const REP_PRICE = { 'ahmed': 15000, 'ahmed sis': 15000 };   // reps who quote a different price
@@ -221,7 +230,7 @@ const DAILY_TARGET = 20;          // calls per rep per day
 const CALL_VIA_WHATSAPP = true;   // mobile numbers: Call opens WhatsApp (landlines always use a normal call)
 const REQUIRE_CALL_TAP = true;
 const REQUIRE_PROOF = true;       // Send Details: rep must upload a screenshot of the sent WhatsApp message    // reps must tap Call before they can save a result
-const INTERESTED_FOLLOWUP_DAYS = 2; // Send Details -> follow up again after this many days
+const INTERESTED_FOLLOWUP_DAYS = 1; // Send Details -> Day-1 follow-up the next day; Day-3 follow-up 2 days after that
 const IDLE_MINUTES = 30;          // auto logout after this much inactivity
 
 /* ===== State ===== */
@@ -351,7 +360,22 @@ const GROUPS = {
 const PICKERS = ['Boss / Owner', 'Other (staff)'];
 const needsPicker = d => false;   // 'Who picked up' card removed
 const needsProof = d => S.role === 'rep' && REQUIRE_PROOF && d.response === 'Send Details' && !!waLink(lead(S.open));
-const draftReady = d => !!d.response && (!needsCall(lead(S.open)) || !!(S.call && S.call.tapped)) && (!needsProof(d) || !!d.proof);
+/* Follow-up mode for Interested leads: 'd1' = Day-1 (seen / not seen), 'd3' = Day-3 (voice + note required) */
+const fuMode = l => (S.role === 'rep' && l && l.status === 'Interested') ? (Number(l.fuStage) >= 2 ? 'd3' : 'd1') : 'std';
+const D1 = {seen: 'Day1 - Seen, follow-up sent', notseen: 'Day1 - Not seen, called'};
+const D3 = {done: 'Day3 - Note recorded'};
+function draftReady(d){
+  const l = lead(S.open), mode = fuMode(l);
+  if (mode === 'd1') {
+    if (d.response === D1.seen) return !!d.fuSent;
+    if (d.response === D1.notseen) return !needsCallAny(l) || !!(S.call && S.call.tapped);
+    return false;
+  }
+  if (mode === 'd3') return !!d.response && (!!rec.blob || !!d.note.trim());   // voice note OR written note
+  return !!d.response && (!needsCall(l) || !!(S.call && S.call.tapped)) && (!needsProof(d) || !!d.proof);
+}
+const needsCallAny = l => REQUIRE_CALL_TAP && !!(l && waNum(l.phone));
+function refreshSave(){ const b = $('#savebtn'); if (b && !b.classList.contains('saving')) b.disabled = !draftReady(S.draft); }
 
 /* ===== Call tracking: Call tap + time away from the app (≈ time in the dialer) ===== */
 function onCallTap(id){
@@ -466,8 +490,8 @@ function leadBody(l){
       <div><label class="f" style="margin-top:0">Status</label><select class="in" onchange="S.draft.status=this.value">
         ${S.statuses.map(s => `<option ${s===d.status?'selected':''}>${s}</option>`).join('')}</select></div></div></div>` : ''}
     <div id="cards"></div>
-    <div class="box"><h4>Note & voice <span class="opt">optional</span></h4>
-      <textarea class="in" rows="2" placeholder="Anything worth remembering…" oninput="S.draft.note=this.value">${esc(d.note)}</textarea>
+    <div class="box ${fuMode(l) === 'd3' ? 'need' : ''}"><h4>Note & voice ${fuMode(l) === 'd3' ? '<span class="req">voice or note required</span>' : '<span class="opt">optional</span>'}</h4>
+      <textarea class="in" rows="2" placeholder="${fuMode(l) === 'd3' ? 'What did the client say? Decision, objections, next step…' : 'Anything worth remembering…'}" oninput="S.draft.note=this.value;refreshSave()">${esc(d.note)}</textarea>
       <div id="recbox" style="margin-top:10px"></div>
       ${l.recordings.length ? `<div class="recs" style="margin-top:10px">${l.recordings.slice().reverse().map(r => `
         <div class="ri"><span>🎙 ${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="playRec('${r.id}', this)">▶ Play</button></div>`).join('')}
@@ -491,12 +515,16 @@ function renderCallState(){
   if (!waNum(l.phone)) { el.innerHTML = ''; return; }   // landline: no check
   const c = S.call && S.call.id === l.id ? S.call : null;
   const viaWa = CALL_VIA_WHATSAPP && !!waNum(l.phone);
+  const mode = fuMode(l), callNeeded = mode === 'std' || (mode === 'd1' && S.draft && S.draft.response === D1.notseen);
+  if (!callNeeded && !(c && c.tapped)) { el.innerHTML = mode === 'std' ? '' : '<div class="cs">Follow-up call is optional here.</div>'; return; }
   el.innerHTML = !c || !c.tapped ? (REQUIRE_CALL_TAP ? `<div class="cs need">Tap <b>${viaWa ? 'WhatsApp Call' : 'Call'}</b> first${viaWa ? ' — WhatsApp opens, then tap the 📞 icon at the top' : ''} — then choose the result.</div>` : '')
     : `<div class="cs ok">✓ ${viaWa ? 'WhatsApp opened' : 'Dialer opened'} · ⏱ Time spent: ${fmtSecs(Math.round((c.awayMs || 0) / 1000))}</div>`;
 }
 function renderCards(){
   renderCallState();
   const box = $('#cards'); if (!box) return;
+  const mode = fuMode(lead(S.open));
+  if (mode !== 'std') { renderFollowCards(box, mode); return; }
   const d = S.draft, g = d.group;
   const grp = key => { const G = GROUPS[key];
     if (g === key && G.subs.length) return `<div class="og ${G.cls} on swap">
@@ -525,6 +553,38 @@ function renderCards(){
     </div>`;
   const sb = $('#savebtn'); if (sb) sb.disabled = !draftReady(d);
 }
+function renderFollowCards(box, mode){
+  const d = S.draft, l = lead(S.open), wa = waNum(l.phone);
+  if (mode === 'd1') {
+    const fuMsg = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(FU_SEEN_WA)}` : '';
+    box.innerHTML = `
+    <div class="box fu1"><h4>📅 Day 1 follow-up · Did they see your message & video?</h4>
+      <div class="hint" style="margin-bottom:8px">Open their WhatsApp chat and check the ticks (blue ✓✓ = seen).</div>
+      <div class="pick">
+        <button class="${d.response===D1.seen?'on':''}" onclick="pickD1('seen')">👁 Seen</button>
+        <button class="${d.response===D1.notseen?'on':''}" onclick="pickD1('notseen')">🚫 Not seen</button>
+      </div>
+      ${d.response === D1.seen ? `<div class="script"><b>Send this message:</b><div class="msg">${esc(FU_SEEN_WA).replace(/\n/g,'<br>')}</div>
+          ${fuMsg ? `<a class="btn wa wafull" target="_blank" href="${fuMsg}" onclick="S.draft.fuSent=true;setTimeout(()=>{renderCards()},300)">💬 Send follow-up on WhatsApp</a>` : '<div class="hint">No WhatsApp number — call instead.</div>'}
+          ${d.fuSent ? '<div class="cs ok">✓ Follow-up opened in WhatsApp</div>' : ''}</div>` : ''}
+      ${d.response === D1.notseen ? `<div class="script"><b>📞 Call them and say:</b><div class="msg">${esc(FU_NOTSEEN_SCRIPT)}</div>
+          ${needsCallAny(l) && !(S.call && S.call.tapped) ? '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>' : ''}</div>` : ''}
+      <div class="furow">📅 Next: Day 3 follow-up on <b>${fmtDate(addDays(2))}</b></div>
+    </div>`;
+  } else {
+    if (!d.response) { d.response = D3.done; d.followUp = ''; }
+    box.innerHTML = `
+    <div class="box fu3"><h4>📅 Day 3 follow-up · Note about this client</h4>
+      <div class="hint" style="margin-bottom:8px">Talk to the client, then record a <b>voice note</b> or write a <b>note</b> about this lead — one of them is enough.</div>
+      <div class="checks">
+        <span class="${rec.blob?'ok':''}">${rec.blob?'✓':'○'} Voice note</span><span>or</span>
+        <span class="${d.note.trim()?'ok':''}">${d.note.trim()?'✓':'○'} Note</span>
+      </div>
+    </div>`;
+  }
+  refreshSave();
+}
+function pickD1(k){ const d = S.draft; d.response = D1[k]; d.fuSent = false; d.followUp = addDays(2); renderCards(); }
 function pickProof(inp){
   const f = inp.files && inp.files[0]; inp.value = '';
   if (!f) return;
@@ -587,7 +647,13 @@ async function saveLead(next){
   if (!admin && !d.response) return toast('Select the call result first', true);
   if (admin && !d.response && !d.note.trim() && !rec.blob && !adminChange && !fuChange) return toast('Nothing to save', true);
 
-  if (!admin) { if (needsCall(l) && !(S.call && S.call.tapped)) return toast('Tap Call first', true); return repSave(l, d); }
+  if (!admin) {
+    const mode = fuMode(l);
+    if (mode === 'd3' && !draftReady(d)) return toast('Day 3: record a voice note or write a note', true);
+    if (mode === 'd1' && !draftReady(d)) return toast(d.response === D1.seen ? 'Tap "Send follow-up on WhatsApp" first' : d.response ? 'Tap WhatsApp Call first' : 'Choose Seen or Not seen', true);
+    if (mode === 'std' && needsCall(l) && !(S.call && S.call.tapped)) return toast('Tap Call first', true);
+    return repSave(l, d);
+  }
   const list = admin ? adminList().map(x => x.id) : [];
   const nextId = list[list.indexOf(l.id) + 1];
   busy(true);
@@ -615,7 +681,9 @@ async function saveLead(next){
 
 /* ===== Rep save: saving… → saved ✓ (or queued offline) → next lead ===== */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const STATUS_OF = {'No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested'};
+const STATUS_OF = {'No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
+  'Day1 - Seen, follow-up sent':'Interested','Day1 - Not seen, called':'Interested','Day3 - Note recorded':'Interested','Day3 - Still interested':'Interested','Day3 - Not interested':'Lost'};
+const STAGE_OF = {'Send Details':1,'Day1 - Seen, follow-up sent':2,'Day1 - Not seen, called':2,'Day3 - Note recorded':3,'Day3 - Still interested':3,'Day3 - Not interested':3};
 let QUEUE = loadQueue(), flushing = false;
 function loadQueue(){ try { return JSON.parse(localStorage.getItem('ld_queue') || '[]'); } catch(e){ return []; } }
 function saveQueue(){
@@ -640,6 +708,7 @@ function applyLocal(l, d){            // what the server will do, so the queue m
   const to = STATUS_OF[d.response];
   if (to) l.status = (to === 'Follow-up' && l.status === 'Interested') ? 'Interested' : to;
   l.response = d.response; l.attempts++; l.followUp = d.followUp || '';
+  if (STAGE_OF[d.response]) l.fuStage = STAGE_OF[d.response];
 }
 async function repSave(l, d){
   const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(),
@@ -720,6 +789,7 @@ function renderRec(){
       <button class="btn" onclick="$('#fileRec').click()">⤒ Upload audio file</button></div>
       <div class="hint" style="margin-top:6px">Record a summary after the call, or upload the phone's call recording.</div>`;
   }
+  if (fuMode(lead(S.open)) === 'd3') renderCards(); else refreshSave();
 }
 async function startRec(){
   resetRec();
@@ -909,7 +979,7 @@ function renderLeadTable(){
       <td onclick="event.stopPropagation()"><input type="checkbox" ${S.sel.has(l.id)?'checked':''} onchange="toggleSel('${l.id}',this.checked)"></td>
       <td class="hint">${l.id}</td><td><b>${esc(l.name)}</b> ${cpBtn(l.name,'Name')}<div class="hint">${esc(l.category)}</div></td>
       <td style="white-space:nowrap">${l.phone ? esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : '<span class="hint">—</span>'}</td><td>${esc(l.rep) || '<span class="hint">—</span>'}</td>
-      <td>${badge(l.status)}</td><td>${esc(l.response)}</td>
+      <td>${badge(l.status)}${l.status==='Interested' && l.fuStage ? `<div class="hint">${Number(l.fuStage)>=3?'Day 3 done':Number(l.fuStage)>=2?'Day 3 due':'Day 1 due'}</div>` : ''}</td><td>${esc(l.response)}</td>
       <td style="white-space:nowrap;color:${isDue(l)?'var(--red)':''}">${fmtDate(l.followUp)}</td>
       <td class="num" style="white-space:nowrap">${l.totalCallSecs ? fmtSecs(l.totalCallSecs) + (l.attempts > 1 ? `<div class="hint">last ${fmtSecs(l.lastCallSecs)}</div>` : '') : ''}</td>
       <td class="num">${l.recordings.length || ''}</td><td class="hint" style="white-space:nowrap">${esc(l.updated)}${l.updatedBy?'<br>'+esc(l.updatedBy):''}</td></tr>`).join('')}
