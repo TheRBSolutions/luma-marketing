@@ -487,7 +487,7 @@ function leadBody(l){
         ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://wa.me/${wa}?text=${msg}">WhatsApp</a>` : ''}
       </div>
       <div id="callstate"></div>
-      ${l.passedFrom ? `<div class="passed">📵 ${esc(l.passedFrom.replace(/^Not picking · /, 'Not picked — from '))}</div>` : ''}
+      ${l.passedFrom ? `<div class="passed">${/^Handed over/.test(l.passedFrom)?'🤝 '+esc(l.passedFrom.replace(/^Handed over · /,'Handed over from ')):'📵 '+esc(l.passedFrom.replace(/^Not picking · /, 'Not picked — from '))}</div>` : ''}
       ${admin ? `${l.address ? `<div class="kv"><b>Address</b>${esc(l.address)}</div>` : ''}
         ${l.rating!=='' ? `<div class="kv"><b>Google</b>★ ${l.rating} · ${l.reviews} reviews</div>` : ''}
         <div class="kv"><b>Attempts</b>${l.attempts}${l.updated ? ` · last ${esc(l.updated)} by ${esc(l.updatedBy)}` : ''}</div>
@@ -1049,7 +1049,7 @@ function renderLeadTable(){
       <td onclick="event.stopPropagation()"><input type="checkbox" ${S.sel.has(l.id)?'checked':''} onchange="toggleSel('${l.id}',this.checked)"></td>
       <td class="hint">${l.id}</td><td><b>${esc(l.name)}</b> ${cpBtn(l.name,'Name')}<div class="hint">${esc(l.category)}</div></td>
       <td style="white-space:nowrap">${l.phone ? esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : '<span class="hint">—</span>'}</td><td>${esc(l.rep) || '<span class="hint">—</span>'}</td>
-      <td>${badge(l.status)}${l.passedFrom ? `<div class="hint">↪ ${esc(l.passedFrom.replace(/^Not picking · /,'from '))}</div>` : ''}${l.status==='Interested' && l.fuStage ? `<div class="hint">${Number(l.fuStage)>=3?'Follow-ups done':Number(l.fuStage)>=2?'2nd follow-up due':'1st follow-up due'}</div>` : ''}</td><td>${esc(l.response)}</td>
+      <td>${badge(l.status)}${l.passedFrom ? `<div class="hint">↪ ${esc(l.passedFrom.replace(/^(Not picking|Handed over) · /,'from '))}</div>` : ''}${l.status==='Interested' && l.fuStage ? `<div class="hint">${Number(l.fuStage)>=3?'Follow-ups done':Number(l.fuStage)>=2?'2nd follow-up due':'1st follow-up due'}</div>` : ''}</td><td>${esc(l.response)}</td>
       <td style="white-space:nowrap;color:${isDue(l)?'var(--red)':''}">${fmtDate(l.followUp)}</td>
       <td class="num" style="white-space:nowrap">${l.totalCallSecs ? fmtSecs(l.totalCallSecs) + (l.attempts > 1 ? `<div class="hint">last ${fmtSecs(l.lastCallSecs)}</div>` : '') : ''}</td>
       <td class="num">${l.recordings.length || ''}</td><td class="hint" style="white-space:nowrap">${esc(l.updated)}${l.updatedBy?'<br>'+esc(l.updatedBy):''}</td></tr>`).join('')}
@@ -1151,8 +1151,8 @@ function paneTeam(){
 async function saveTeam(){
   busy(true);
   try { const r = await api('saveReps', S.token, S._team); S._team = null;
-    const moved = typeof r === 'object' ? r.moved : r, reb = typeof r === 'object' ? r.rebalanced : 0;
-    toast('Team saved' + (moved ? ` · ${moved} leads moved to renamed reps` : '') + (reb ? ` · ${reb} leads shared with new team` : '')); await load(); }
+    const moved = typeof r === 'object' ? r.moved : r, reb = typeof r === 'object' ? r.rebalanced : 0, hand = typeof r === 'object' ? r.handed : 0;
+    toast('Team saved' + (moved ? ` · ${moved} leads moved to renamed reps` : '') + (hand ? ` · ${hand} follow-up/interested leads → Mushtaq` : '') + (reb ? ` · ${reb} new leads shared with team` : '')); await load(); }
   catch(e){ toast(e.message, true); } finally { busy(false); }
 }
 async function savePin(){
