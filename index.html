@@ -197,6 +197,7 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 #busy{position:fixed;inset:0;background:rgba(255,255,255,.55);z-index:98;display:none;align-items:center;justify-content:center}
 .spin{width:36px;height:36px;border:4px solid #c9d9ea;border-top-color:var(--navy);border-radius:50%;animation:s .8s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
+.sortable{cursor:pointer;user-select:none;white-space:nowrap}.sortable:hover{background:#eef2f7}.sarr{color:#94a3b8;font-size:11px}
 </style>
 </head>
 <body>
@@ -1021,7 +1022,34 @@ function adminList(){
   return S.leads.filter(l =>
     (f.rep === '' || (f.rep === '__none' ? !l.rep : l.rep === f.rep)) &&
     (f.status === '' || (f.status === '__due' ? isDue(l) : l.status === f.status)) && matchQ(l, f.q))
-    .sort((a,b) => a.id.localeCompare(b.id));
+    .sort(leadSorter());
+}
+// ---- admin leads table: click a column header to sort, click again to reverse ----
+const SORT_KEYS = {
+  id: l => Number(String(l.id).replace(/\D/g,'')) || 0,
+  name: l => String(l.name).toLowerCase(),
+  phone: l => digits(l.phone),
+  rep: l => String(l.rep || '~').toLowerCase(),
+  status: l => String(l.status),
+  response: l => String(l.response || '~'),
+  followUp: l => l.followUp || '9999',
+  time: l => Number(l.totalCallSecs) || 0,
+  rec: l => l.recordings.length,
+  updated: l => l.updatedDay ? l.updatedDay + ' ' + String(l.updated).slice(-5) : '0000'
+};
+function leadSorter(){
+  const s = S.lsort || {k:'id', d:1}, f = SORT_KEYS[s.k] || SORT_KEYS.id;
+  return (a,b) => { const x = f(a), y = f(b); return (x < y ? -1 : x > y ? 1 : 0) * s.d || SORT_KEYS.id(a) - SORT_KEYS.id(b); };
+}
+function setSort(k){
+  const s = S.lsort || {k:'id', d:1};
+  // first click: newest/biggest first for dates & numbers, A→Z for text
+  S.lsort = s.k === k ? {k, d: -s.d} : {k, d: ['updated','time','rec'].includes(k) ? -1 : 1};
+  renderLeadTable();
+}
+function sortTh(k, label, cls){
+  const s = S.lsort || {k:'id', d:1}, on = s.k === k;
+  return `<th class="sortable ${cls||''}" onclick="setSort('${k}')" title="Sort">${label}<span class="sarr">${on ? (s.d > 0 ? ' ▲' : ' ▼') : ' ⇅'}</span></th>`;
 }
 function paneLeads(){
   const f = S.af;
@@ -1044,7 +1072,7 @@ function renderLeadTable(){
     <button class="btn sm primary" onclick="doBulk()">Apply</button><button class="btn sm" onclick="S.sel.clear();renderLeadTable()">Clear</button></div>` : '';
   const all = L.length && L.every(l => S.sel.has(l.id));
   $('#ltable').innerHTML = `<div class="hint" style="margin-bottom:6px">${L.length} leads</div><div class="tbl"><table>
-    <tr><th><input type="checkbox" ${all?'checked':''} onchange="toggleAll(this.checked)"></th><th>ID</th><th>Business</th><th>Phone</th><th>Rep</th><th>Status</th><th>Last result</th><th>Follow-up</th><th class="num" title="Time spent on this lead (all calls) · last call">⏱ Time</th><th class="num">🎙</th><th>Updated</th></tr>
+    <tr><th><input type="checkbox" ${all?'checked':''} onchange="toggleAll(this.checked)"></th>${sortTh('id','ID')}${sortTh('name','Business')}${sortTh('phone','Phone')}${sortTh('rep','Rep')}${sortTh('status','Status')}${sortTh('response','Last result')}${sortTh('followUp','Follow-up')}${sortTh('time','⏱ Time','num')}${sortTh('rec','🎙','num')}${sortTh('updated','Updated')}</tr>
     ${L.map(l => `<tr class="click" onclick="openLead('${l.id}')">
       <td onclick="event.stopPropagation()"><input type="checkbox" ${S.sel.has(l.id)?'checked':''} onchange="toggleSel('${l.id}',this.checked)"></td>
       <td class="hint">${l.id}</td><td><b>${esc(l.name)}</b> ${cpBtn(l.name,'Name')}<div class="hint">${esc(l.category)}</div></td>
