@@ -944,7 +944,7 @@ function paneDash(){
       won:M.filter(l=>l.status==='Won').length, lost:M.filter(l=>['Lost','Dead'].includes(l.status)).length,
       recs:M.reduce((a,l)=>a+l.recordings.length,0), today:S.activity[name]||0,
       done:M.filter(l=>l.status!=='New').length};
-  });
+  }).filter(r => r.active === true || r.total - r.won - r.lost > 0);   // hide switched-off / removed reps once they have no open leads (their data stays in the sheet)
   S._dashReps = rows.map(r => r.name);
   const rc = {}; L.forEach(l => { if (l.response) rc[l.response] = (rc[l.response]||0) + 1; });
   const rcs = Object.entries(rc).sort((a,b) => b[1]-a[1]), max = rcs.length ? rcs[0][1] : 1;
