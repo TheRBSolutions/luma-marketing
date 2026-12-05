@@ -107,6 +107,21 @@ tr.click:hover td{background:#f7f9fc;cursor:pointer}
 .btn.primary:disabled{background:#9aa9b9;border-color:#9aa9b9}
 .opt{font-weight:500;text-transform:none;letter-spacing:0;color:#98a2b3;margin-left:4px}
 .req{font-weight:700;text-transform:none;letter-spacing:0;color:var(--red);margin-left:4px;font-size:11px}
+.top.slim{flex-wrap:wrap}.hsub{font-size:11px;color:#cbd5e1;margin-top:4px}.qsteps{display:flex;gap:6px;margin-top:2px;flex-basis:100%;overflow-x:auto}
+.qs{font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.12);color:#e2e8f0;white-space:nowrap}
+.qs b{font-weight:800;margin-left:2px}.qs i{font-style:normal;font-size:11px;opacity:.7;margin-left:5px}
+.qs.on{background:#fff;color:#1e3a5f}.qs.zero:not(.on){opacity:.55}
+.ans2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px}
+.a2{display:flex;flex-direction:column;align-items:center;gap:2px;border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:14px 8px;min-height:64px;font-weight:700;font-size:15px}
+.a2 span{font-size:22px}
+.a2.yes.on{border-color:#1f9d55;background:#ecfdf3;color:#166c3b;box-shadow:0 0 0 1px #1f9d55 inset}
+.a2.no.on{border-color:#e0a030;background:#fffaf0;color:#8a4b08;box-shadow:0 0 0 1px #e0a030 inset}
+.st2{font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.04em;margin:12px 0 6px}
+.opt2{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:12px;min-height:52px;margin-bottom:6px;font-size:14px}
+.opt2 .oi2{font-size:18px}.opt2 .ot2{font-weight:700}
+.opt2 .to2{margin-left:auto;font-size:12px;color:#64748b;text-align:right}
+.opt2.on{border-color:#2563eb;background:#eef4ff;box-shadow:0 0 0 1px #2563eb inset}
+.opt2.on .to2{color:#1e40af}
 .mc{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .mcl{display:flex;flex-direction:column;gap:8px}
 .mcr{display:flex}.mcr .og{flex:1;flex-direction:column;justify-content:center;text-align:center}
@@ -228,7 +243,7 @@ const REP_PRICE = { 'ahmed': 15000, 'ahmed sis': 15000 };   // reps who quote a 
 const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
-const DAILY_TARGET = 20;          // calls per rep per day
+const DAILY_TARGET = 20;          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
 const CALL_VIA_WHATSAPP = true;   // mobile numbers: Call opens WhatsApp (landlines always use a normal call)
 const REQUIRE_CALL_TAP = true;
 const REQUIRE_PROOF = true;
@@ -358,7 +373,7 @@ function renderMain(){ S.role === 'admin' ? renderAdmin() : renderRep(); }
 /* ===== Call outcomes (Master card 1 + 2) ===== */
 const GROUPS = {
   noresp: {label:'No Response', icon:'📵', hint:'Not picking · Busy', cls:'amber', status:'Follow-up',
-           subs:[['Not Picking','No Response - Not Picking'], ['Busy','No Response - Busy']]},
+           subs:[['Not Picking','No Response - Not Picking'], ['Busy','No Response - Busy'], ['Not on WhatsApp','No Response - Not on WhatsApp']]},
   neg:    {label:'Negative Response', icon:'👎', hint:'No need · Already using', cls:'red', status:'Lost',
            subs:[['No Need','Negative - No Need'], ['Already Using Software','Negative - Already Using Software']]},
   send:   {label:'Send Details', icon:'📨', hint:'Interested — share info', cls:'blue', status:'Interested',
@@ -372,9 +387,12 @@ const fuMode = l => (S.role === 'rep' && l && l.status === 'Interested' && !(S.s
 const D1 = {seen: '1st follow-up - Seen, message sent', notseen: '1st follow-up - Not seen, called'};
 const D3 = {done: '2nd follow-up - Note recorded'};
 const NOPICK = 'No Response - Not Picking';
+const NOWA = 'No Response - Not on WhatsApp';
+const goesToLandline = d => [NOPICK, NOWA].includes(d.response);
 const BUSY = 'No Response - Busy';
 const PROOF_TEXT = {
   [NOPICK]: ['Screenshot of the unanswered call', 'WhatsApp chat showing “Voice call · No answer”.', 'Your phone\'s call log showing the call.'],
+  [NOWA]: ['Screenshot showing the number is not on WhatsApp', 'WhatsApp screen saying the number isn\'t on WhatsApp. A normal phone call will be tried next.', 'Your phone\'s call log showing the call.'],
   [BUSY]: ['Screenshot of the call', 'WhatsApp chat showing the call (declined / busy / “call back”).', 'Your phone\'s call log showing the call.'],
   'Negative - No Need': ['Screenshot of the call', 'WhatsApp chat or call log showing the call you made.', 'Your phone\'s call log showing the call.'],
   'Negative - Already Using Software': ['Screenshot of the call', 'WhatsApp chat or call log showing the call you made.', 'Your phone\'s call log showing the call.']
@@ -422,7 +440,7 @@ const callInfo = id => { const c = S.call && S.call.id === id ? S.call : null;
 // Call-tap check only for mobile/WhatsApp numbers; landlines (PTCL) are not checked for now
 const needsCall = l => S.role === 'rep' && REQUIRE_CALL_TAP && !!(l && (waNum(l.phone) || (S.landlineRep && l.phone)));
 
-function newDraft(l){ S.showFu = false; S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0}; return {group:'', response:'', picked:'', note:'', followUp:l.followUp || '', rep:l.rep, status:l.status}; }
+function newDraft(l){ S.showFu = false; S._lastGroup = ''; S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0}; return {group:'', response:'', picked:'', note:'', followUp:l.followUp || '', rep:l.rep, status:l.status}; }
 
 function matchQ(l, q){ q = q.trim().toLowerCase(); if (!q) return true;
   return [l.name, l.phone, l.category, l.address, l.id].join(' ').toLowerCase().includes(q) || (digits(q) && digits(l.phone).includes(digits(q))); }
@@ -430,7 +448,8 @@ function matchQ(l, q){ q = q.trim().toLowerCase(); if (!q) return true;
 /* ===== Rep view: one lead at a time ===== */
 function repQueue(){
   const mine = l => !l.rep || repKey(l.rep) === repKey(S.name);
-  const due = S.leads.filter(l => mine(l) && isDue(l)).sort((a,b) => a.followUp.localeCompare(b.followUp));
+  const due = S.leads.filter(l => mine(l) && isDue(l))
+    .sort((a,b) => (b.status === 'Interested') - (a.status === 'Interested') || a.followUp.localeCompare(b.followUp));   // interested first, then other follow-ups
   const fresh = S.leads.filter(l => mine(l) && l.status === 'New' && !isDue(l)).sort((a,b) => b.reviews - a.reviews);
   const q = due.concat(fresh);
   return q;
@@ -471,14 +490,27 @@ function renderRep(){
   let l = Q.find(x => x.id === S.open) || Q[0];
   if (l && S.open !== l.id) { S.open = l.id; S.draft = newDraft(l); resetRec(); }
   if (!l) S.open = null;
-  const done = S.myCalls || 0, n = done + 1, hit = done >= DAILY_TARGET;
+  const T = S.myToday || {fresh: S.myCalls || 0, followup: 0, interested: 0};
+  const done = T.fresh, n = done + 1, hit = done >= DAILY_TARGET;
   const pct = Math.min(100, Math.round(done / DAILY_TARGET * 100));
+  const mine = S.leads.filter(x => !String(x.rep).startsWith('→'));
+  const fuDue = mine.filter(x => x.status === 'Follow-up' && isDue(x)).length;
+  const intDue = mine.filter(x => x.status === 'Interested' && isDue(x)).length;
+  const newLeft = mine.filter(x => x.status === 'New').length;
+  const cur = !l ? '' : (l.status === 'Interested' ? 'int' : l.status === 'New' && !isDue(l) ? 'new' : 'fu');
   const nextFu = S.leads.filter(x => x.followUp && !DONE_ST.includes(x.status) && x.followUp > S.today).map(x => x.followUp).sort()[0];
   $('#app').innerHTML = `
   <header class="top slim"><div style="flex:1">
-      <div class="hi">${hit ? `🎯 Target done · ${done} calls` : `Today: ${Math.min(n, DAILY_TARGET)} of ${DAILY_TARGET}`}</div>
-      <div class="bar tg"><i style="width:${pct}%"></i></div></div>
-    <div style="white-space:nowrap"><button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
+      <div class="hi">${hit ? `🎯 ${done} new leads called · target done` : `New leads: ${done} of ${DAILY_TARGET}`}</div>
+      <div class="bar tg"><i style="width:${pct}%"></i></div>
+      ${T.followup + T.interested ? `<div class="hsub">+ ${T.followup + T.interested} follow-up call${T.followup + T.interested > 1 ? 's' : ''} done today</div>` : ''}
+</div>
+    <div style="white-space:nowrap"><button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div>
+      <div class="qsteps">
+        <span class="qs ${cur === 'int' ? 'on' : ''} ${intDue ? '' : 'zero'}">⭐ Interested <b>${intDue}</b></span>
+        <span class="qs ${cur === 'fu' ? 'on' : ''} ${fuDue ? '' : 'zero'}">🔁 Follow-ups <b>${fuDue}</b></span>
+        <span class="qs ${cur === 'new' ? 'on' : ''}">🆕 New <b>${newLeft}</b></span>
+      </div></header>
   <div id="syncbar"></div>
   <div class="wrap narrow compact">
     ${l ? `<div id="leadpane">${leadBody(l)}</div>
@@ -497,6 +529,13 @@ function leadBody(l){
   const d = S.draft, wa = waNum(l.phone), admin = S.role === 'admin';
   const msg = encodeURIComponent(admin ? ADMIN_WA_TEMPLATE.replace('{business}', l.name)
                                        : (REP_WA_TEMPLATES[repKey(S.name)] || WA_TEMPLATE).replace('{rep}', cap(S.name)).replace('{business}', l.name).replace('{website}', WEBSITE_URL));
+  const attachHtml = `${admin ? `<div class="box"><h4>📎 Photos & files <span class="opt">admin</span></h4><div id="attbox"></div>
+      <label class="btn sm" style="margin-top:8px;cursor:pointer">+ Add photo / file<input type="file" multiple hidden onchange="addAttachments(this)"></label>
+      <div class="hint" style="margin-top:6px">Shop photos, visiting cards, quotations, PDFs… (max 15 MB each)</div></div>` : ''}`;
+  const proofHist = `${l.proofs && l.proofs.length ? `<div class="box"><h4>📸 Screenshots</h4>${l.proofs.slice().reverse().map(r => `
+      <div class="ri"><span>${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="viewProof('${r.id}', this)">View</button></div>
+      <div id="pv_${r.id}"></div>`).join('')}</div>` : ''}
+    ${l.notes ? `<div class="box"><h4>History</h4><div class="hist">${esc(l.notes)}</div></div>` : ''}`;
   return `
     <div class="box leadcard">
       <div class="r1"><div style="min-width:0"><div class="lname">${esc(l.name)}${admin ? ' ' + cpBtn(l.name,'Name') : ''}</div><div class="hint">${esc(l.category)}${admin && l.phone ? ' · ' + esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : ''}</div></div>
@@ -521,7 +560,7 @@ function leadBody(l){
         <option value="">— Unassigned —</option>${S.reps.map(r => `<option ${r.name===d.rep?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
       <div><label class="f" style="margin-top:0">Status</label><select class="in" onchange="S.draft.status=this.value">
         ${S.statuses.map(s => `<option ${s===d.status?'selected':''}>${s}</option>`).join('')}</select></div></div></div>` : ''}
-    <div id="cards"></div>
+    ${admin ? '<div id="cards"></div>' : ''}
     <div class="box ${fuMode(l) === 'd3' ? 'need' : ''}"><h4>Note & voice ${fuMode(l) === 'd3' ? '<span class="req">voice or note required</span>' : '<span class="opt">optional</span>'}</h4>
       <textarea class="in" rows="2" placeholder="${fuMode(l) === 'd3' ? 'What did the client say? Decision, objections, next step…' : 'Anything worth remembering…'}" oninput="S.draft.note=this.value;refreshSave()">${esc(d.note)}</textarea>
       <div id="recbox" style="margin-top:10px"></div>
@@ -529,13 +568,9 @@ function leadBody(l){
         <div class="ri"><span>🎙 ${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="playRec('${r.id}', this)">▶ Play</button></div>`).join('')}
         <audio id="player" controls style="display:none"></audio></div>` : ''}
     </div>
-    ${admin ? `<div class="box"><h4>📎 Photos & files <span class="opt">admin</span></h4><div id="attbox"></div>
-      <label class="btn sm" style="margin-top:8px;cursor:pointer">+ Add photo / file<input type="file" multiple hidden onchange="addAttachments(this)"></label>
-      <div class="hint" style="margin-top:6px">Shop photos, visiting cards, quotations, PDFs… (max 15 MB each)</div></div>` : ''}
-    ${l.proofs && l.proofs.length ? `<div class="box"><h4>📸 Screenshots</h4>${l.proofs.slice().reverse().map(r => `
-      <div class="ri"><span>${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="viewProof('${r.id}', this)">View</button></div>
-      <div id="pv_${r.id}"></div>`).join('')}</div>` : ''}
-    ${l.notes ? `<div class="box"><h4>History</h4><div class="hist">${esc(l.notes)}</div></div>` : ''}`;
+    ${attachHtml}
+    ${proofHist}
+    ${!admin ? '<div id="cards" class="thumbzone"></div>' : ''}`;
 }
 
 function waLink(l){
@@ -561,23 +596,34 @@ function renderCards(){
   const mode = fuMode(lead(S.open));
   if (mode !== 'std') { renderFollowCards(box, mode); return; }
   const d = S.draft, g = d.group;
-  const grp = key => { const G = GROUPS[key];
-    if (g === key && G.subs.length) return `<div class="og ${G.cls} on swap">
-        <div class="swh"><span>${G.icon} ${G.label}</span><button class="x" onclick="pickGroup('${key}')" title="Back">✕</button></div>
-        ${G.subs.map(([t,v]) => `<button class="sb ${G.cls} ${d.response===v?'on':''}" onclick="pickSub('${key}','${v}')">${t}</button>`).join('')}
-      </div>`;
-    return `<button class="og ${G.cls} ${g===key?'on':''}" onclick="pickGroup('${key}')"><span class="oi">${G.icon}</span><span>${G.label}<small>${G.hint}</small></span></button>`; };
+  const side = d.side || (g === 'noresp' ? 'no' : g ? 'yes' : '');
+  const lr = S.landlineRep;
+  const OPTS = {
+    no:  [[NOPICK, '📵', 'Rang, no answer', lr ? 'Try again tomorrow' : '→ Mushtaq'],
+          [BUSY,   '⏳', 'Busy / call back', lr ? 'Tomorrow' : 'Tomorrow · busy again → Mushtaq'],
+          [NOWA,   '🚫', 'Not on WhatsApp', lr ? 'Try again tomorrow' : '→ Mushtaq (normal call)']],
+    yes: [['Send Details', '👍', 'Interested', 'Send details · 1st follow-up tomorrow'],
+          ['Negative - No Need', '👎', 'No need', 'Lost'],
+          ['Negative - Already Using Software', '💻', 'Already using software', 'Lost']]
+  };
+  const optList = side ? `<div class="st2">2 · ${side === 'yes' ? 'Are they interested?' : 'What happened?'}</div>
+    ${OPTS[side].map(([v, ic, t, to]) => `<button class="opt2 ${d.response === v ? 'on' : ''}" onclick="pickOpt('${v}')">
+      <span class="oi2">${ic}</span><span class="ot2">${t}</span><span class="to2">${to}</span></button>`).join('')}` : '';
   const off = g === 'noresp', need = needsPicker(d) && !d.picked;
-  const fu = (d.response === NOPICK && S.role === 'rep' && !S.landlineRep) ? `<div class="furow">📵 This number goes to the <b>landline team</b> after you save.</div>`
-    : busyGoesAway(d) ? `<div class="furow">📵 Busy again (also busy on ${fmtDate(lead(S.open).updatedDay)}) — this number goes to the <b>landline team</b> after you save.</div>`
+  const fu = (goesToLandline(d) && !S.landlineRep) ? `<div class="furow"><span>📵 This number goes to <b>Mushtaq</b> (normal phone call) after you save.</span></div>`
+    : busyGoesAway(d) ? `<div class="furow"><span>📵 Busy again (also busy on ${fmtDate(lead(S.open).updatedDay)}) — this number goes to <b>Mushtaq</b> after you save.</span></div>`
     : (g === 'noresp' || g === 'send') ? `<div class="furow">📅 Follow-up: <b>${d.followUp ? fmtDate(d.followUp) : 'none'}</b>
       <button class="lnk" onclick="S.showFu=!S.showFu;renderCards()">${S.showFu ? 'done' : 'change'}</button></div>
       ${S.showFu ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
         <input class="in" id="fu" type="date" style="flex:1;min-width:140px" value="${d.followUp}" onchange="S.draft.followUp=this.value;renderCards()">
         <button class="btn sm" onclick="setFu(1)">Tomorrow</button><button class="btn sm" onclick="setFu(3)">+3d</button><button class="btn sm" onclick="setFu(7)">+1w</button><button class="btn sm" onclick="setFu(0,true)">Clear</button></div>` : ''}` : '';
   box.innerHTML = `
-    <div class="box"><h4>1 · Call result</h4>
-      <div class="mc"><div class="mcl">${grp('noresp')}${grp('neg')}</div><div class="mcr">${grp('send')}</div></div>
+    <div class="box"><h4>1 · Did they answer?</h4>
+      <div class="ans2">
+        <button class="a2 no ${side === 'no' ? 'on' : ''}" onclick="pickSide('no')"><span>📵</span>Didn't answer</button>
+        <button class="a2 yes ${side === 'yes' ? 'on' : ''}" onclick="pickSide('yes')"><span>📞</span>Answered</button>
+      </div>
+      ${optList}
       ${g === 'send' && S.role === 'rep' && waLink(lead(S.open)) && (!needsCall(lead(S.open)) || (S.call && S.call.tapped)) ? `<a class="btn wa wafull" target="_blank" href="${waLink(lead(S.open))}" onclick="S.draft.waOpened=true;setTimeout(renderCards,300)">💬 Send details on WhatsApp</a>
         <div class="proof ${d.proof ? 'ok' : (d.waOpened ? 'need' : '')}">
           ${d.proof ? `<img class="pthumb" src="${d.proof}" alt="screenshot"><div style="flex:1"><b>✓ Screenshot added</b><div class="hint">Proof that the message was sent</div></div>
@@ -652,6 +698,32 @@ function pickGroup(key){
   if (d.group === 'neg') d.followUp = '';
   renderCards();
 }
+const groupOf = v => [NOPICK, BUSY, NOWA].includes(v) ? 'noresp' : v === 'Send Details' ? 'send' : 'neg';
+function thumbScroll(){
+  if (S.role !== 'rep') return;
+  setTimeout(() => { const c = $('#cards'), f = document.querySelector('.stickyfoot'); if (!c) return;
+    const r = c.getBoundingClientRect(), fh = f ? f.offsetHeight : 0, room = window.innerHeight - fh - 8;
+    if (r.bottom > room || r.bottom < room - 160) window.scrollBy({top: r.bottom - room, behavior: 'smooth'}); }, 30);
+}
+function pickSide(side){
+  const d = S.draft;
+  if ((d.side || '') === side) return;
+  d.side = side;
+  const cur = d.group === 'noresp' ? 'no' : d.group ? 'yes' : '';
+  if (cur && cur !== side) { d.group = ''; d.response = ''; d.proof = ''; d.waOpened = false; S._lastGroup = ''; }
+  renderCards(); thumbScroll();
+}
+function pickOpt(v){
+  const d = S.draft;
+  if (d.response === v) { d.group = ''; d.response = ''; renderCards(); return; }
+  const key = groupOf(v);
+  d.group = key; d.response = v; d.picked = '';
+  if (S._lastGroup !== key) { d.proof = ''; d.waOpened = false; } S._lastGroup = key;
+  if (key === 'noresp' && (!d.followUp || d.followUp <= S.today)) d.followUp = addDays(1);
+  if (key === 'send' && (!d.followUp || d.followUp <= S.today)) d.followUp = addDays(INTERESTED_FOLLOWUP_DAYS);
+  if (key === 'neg') d.followUp = '';
+  renderCards(); thumbScroll();
+}
 function pickSub(key, v){ S.draft.group = key; S.draft.response = S.draft.response === v ? '' : v;  renderCards(); }
 function pickWho(p){ S.draft.picked = S.draft.picked === p ? '' : p; renderCards(); }
 function setFu(n, clear){ S.draft.followUp = clear ? '' : addDays(n); renderCards(); }
@@ -721,7 +793,7 @@ async function saveLead(next){
 
 /* ===== Rep save: saving… → saved ✓ (or queued offline) → next lead ===== */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const STATUS_OF = {'No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
+const STATUS_OF = {'No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','No Response - Not on WhatsApp':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
   'Day1 - Seen, follow-up sent':'Interested','Day1 - Not seen, called':'Interested','Day3 - Note recorded':'Interested','Day3 - Still interested':'Interested','Day3 - Not interested':'Lost','1st follow-up - Seen, message sent':'Interested','1st follow-up - Not seen, called':'Interested','2nd follow-up - Note recorded':'Interested'};
 const STAGE_OF = {'Send Details':1,'Day1 - Seen, follow-up sent':2,'Day1 - Not seen, called':2,'Day3 - Note recorded':3,'Day3 - Still interested':3,'Day3 - Not interested':3,'1st follow-up - Seen, message sent':2,'1st follow-up - Not seen, called':2,'2nd follow-up - Note recorded':3};
 let QUEUE = loadQueue(), flushing = false;
@@ -750,10 +822,11 @@ function applyLocal(l, d){            // what the server will do, so the queue m
   if (to) l.status = (to === 'Follow-up' && l.status === 'Interested') ? 'Interested' : to;
   l.response = d.response; l.attempts++; l.followUp = d.followUp || '';
   if (STAGE_OF[d.response]) l.fuStage = STAGE_OF[d.response];
-  if (d.response === NOPICK && !S.landlineRep) { l.rep = '→ landline team'; l.passedFrom = 'Not picking · ' + S.name; }
+  if (goesToLandline(d) && !S.landlineRep) { l.rep = '→ landline team'; l.passedFrom = (d.response === NOWA ? 'Not on WhatsApp · ' : 'Not picking · ') + S.name; }
   else if (d.response === BUSY && !S.landlineRep && prevResp === BUSY && prevDay && prevDay < S.today) { l.rep = '→ landline team'; l.passedFrom = 'Busy 2 days · ' + S.name; }
 }
 async function repSave(l, d){
+  const kind = l.status === 'New' ? 'fresh' : l.status === 'Interested' ? 'interested' : 'followup';
   const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(),
     payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: d.picked, call: callInfo(l.id), hasProof: !!d.proof}, rec: null,
     proof: d.proof ? {b64: d.proof.split(',')[1], mime: 'image/jpeg'} : null};
@@ -768,6 +841,8 @@ async function repSave(l, d){
   // saved on the server, or queued because the internet dropped — either way move on
   if (res === 'queued') applyLocal(l, d);
   S.myCalls = (S.myCalls || 0) + 1;
+  S.myToday = S.myToday || {fresh: 0, followup: 0, interested: 0};
+  S.myToday[kind]++;
   resetRec(); S.open = null;
   const nxt = repQueue()[0];
   await showDone(res === 'ok', res === 'ok' ? (nxt ? 'Next: ' + nxt.name : 'All done for now') : 'No internet — it will upload automatically. Keep going.');
