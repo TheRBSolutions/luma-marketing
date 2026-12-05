@@ -232,7 +232,8 @@ const DAILY_TARGET = 20;          // calls per rep per day
 const CALL_VIA_WHATSAPP = true;   // mobile numbers: Call opens WhatsApp (landlines always use a normal call)
 const REQUIRE_CALL_TAP = true;
 const REQUIRE_PROOF = true;
-const REQUIRE_NOPICK_PROOF = true; // 'Not Picking' on a NEW lead needs a screenshot of the unanswered call (not asked on follow-ups)       // Send Details: rep must upload a screenshot of the sent WhatsApp message    // reps must tap Call before they can save a result
+const REQUIRE_NOPICK_PROOF = true; // every Not Picking / Busy / Negative / 1st follow-up needs a screenshot (new AND follow-up leads)
+const BUSY_DAYS_TO_LANDLINE = 2;    // Busy on 2 different days -> lead goes to the landline rep (Mushtaq) // 'Not Picking' on a NEW lead needs a screenshot of the unanswered call (not asked on follow-ups)       // Send Details: rep must upload a screenshot of the sent WhatsApp message    // reps must tap Call before they can save a result
 const INTERESTED_FOLLOWUP_DAYS = 1; // Send Details -> Day-1 follow-up the next day; Day-3 follow-up 2 days after that
 const IDLE_MINUTES = 30;          // auto logout after this much inactivity
 
@@ -371,10 +372,30 @@ const fuMode = l => (S.role === 'rep' && l && l.status === 'Interested' && !(S.s
 const D1 = {seen: '1st follow-up - Seen, message sent', notseen: '1st follow-up - Not seen, called'};
 const D3 = {done: '2nd follow-up - Note recorded'};
 const NOPICK = 'No Response - Not Picking';
-const needsNpProof = d => { const l = lead(S.open); return S.role === 'rep' && REQUIRE_NOPICK_PROOF && d.response === NOPICK && !!l && l.status === 'New' && !!l.phone; };
+const BUSY = 'No Response - Busy';
+const PROOF_TEXT = {
+  [NOPICK]: ['Screenshot of the unanswered call', 'WhatsApp chat showing “Voice call · No answer”.', 'Your phone\'s call log showing the call.'],
+  [BUSY]: ['Screenshot of the call', 'WhatsApp chat showing the call (declined / busy / “call back”).', 'Your phone\'s call log showing the call.'],
+  'Negative - No Need': ['Screenshot of the call', 'WhatsApp chat or call log showing the call you made.', 'Your phone\'s call log showing the call.'],
+  'Negative - Already Using Software': ['Screenshot of the call', 'WhatsApp chat or call log showing the call you made.', 'Your phone\'s call log showing the call.']
+};
+// screenshot needed for every call result except Send Details (which has its own WhatsApp proof)
+const needsNpProof = d => { const l = lead(S.open); return S.role === 'rep' && !S.landlineRep && REQUIRE_NOPICK_PROOF && !!PROOF_TEXT[d.response] && !!l && !!l.phone; };
+const D1_PROOF = {[D1.seen]: ['Screenshot of the follow-up message you sent', 'Send the message on WhatsApp, then screenshot the chat.'],
+                  [D1.notseen]: ['Screenshot of the call', 'WhatsApp chat or call log showing your call.']};
+const needsD1Proof = d => S.role === 'rep' && !S.landlineRep && REQUIRE_NOPICK_PROOF && !!D1_PROOF[d.response];
+// Busy again on a later day -> the lead goes to the landline rep
+const busyGoesAway = d => { const l = lead(S.open); return d.response === BUSY && S.role === 'rep' && !S.landlineRep && !!l &&
+  l.response === BUSY && !!l.updatedDay && l.updatedDay < S.today; };
+const proofBox = (title, hint) => { const d = S.draft; return `<div class="proof ${d.proof ? 'ok' : 'need'}">
+  ${d.proof ? `<img class="pthumb" src="${d.proof}" alt="screenshot"><div style="flex:1"><b>✓ Screenshot added</b><div class="hint">${esc(title)}</div></div>
+      <label class="btn sm">Change<input type="file" accept="image/*" hidden onchange="pickProof(this)"></label>`
+    : `<div style="flex:1"><b>📸 ${esc(title)}</b> <span class="req">required</span><div class="hint">${esc(hint)}</div></div>
+      <label class="btn sm primary">Add screenshot<input type="file" accept="image/*" hidden onchange="pickProof(this)"></label>`}</div>`; };
 function draftReady(d){
   const l = lead(S.open), mode = fuMode(l);
   if (mode === 'd1') {
+    if (needsD1Proof(d) && !d.proof) return false;
     if (d.response === D1.seen) return !!d.fuSent;
     if (d.response === D1.notseen) return !needsCallAny(l) || !!(S.call && S.call.tapped);
     return false;
@@ -548,6 +569,7 @@ function renderCards(){
     return `<button class="og ${G.cls} ${g===key?'on':''}" onclick="pickGroup('${key}')"><span class="oi">${G.icon}</span><span>${G.label}<small>${G.hint}</small></span></button>`; };
   const off = g === 'noresp', need = needsPicker(d) && !d.picked;
   const fu = (d.response === NOPICK && S.role === 'rep' && !S.landlineRep) ? `<div class="furow">📵 This number goes to the <b>landline team</b> after you save.</div>`
+    : busyGoesAway(d) ? `<div class="furow">📵 Busy again (also busy on ${fmtDate(lead(S.open).updatedDay)}) — this number goes to the <b>landline team</b> after you save.</div>`
     : (g === 'noresp' || g === 'send') ? `<div class="furow">📅 Follow-up: <b>${d.followUp ? fmtDate(d.followUp) : 'none'}</b>
       <button class="lnk" onclick="S.showFu=!S.showFu;renderCards()">${S.showFu ? 'done' : 'change'}</button></div>
       ${S.showFu ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
@@ -564,13 +586,7 @@ function renderCards(){
                 <div class="hint">After sending on WhatsApp, take a screenshot and add it here to unlock Save &amp; next.</div></div>
               <label class="btn sm primary">Add screenshot<input type="file" accept="image/*" hidden onchange="pickProof(this)"></label>`}
         </div>` : ''}
-      ${needsNpProof(d) ? `<div class="proof ${d.proof ? 'ok' : 'need'}">
-          ${d.proof ? `<img class="pthumb" src="${d.proof}" alt="screenshot"><div style="flex:1"><b>✓ Screenshot added</b><div class="hint">Proof of the unanswered call</div></div>
-              <label class="btn sm">Change<input type="file" accept="image/*" hidden onchange="pickProof(this)"></label>`
-            : `<div style="flex:1"><b>📸 Screenshot of the unanswered call</b> <span class="req">required</span>
-                <div class="hint">${S.landlineRep ? 'Your phone\'s call log showing the call.' : 'WhatsApp chat showing “Voice call · No answer”.'}${S.landlineRep ? '' : ' This number then goes to the landline team.'}</div></div>
-              <label class="btn sm primary">Add screenshot<input type="file" accept="image/*" hidden onchange="pickProof(this)"></label>`}
-        </div>` : ''}
+      ${needsNpProof(d) ? proofBox(PROOF_TEXT[d.response][0], PROOF_TEXT[d.response][S.landlineRep ? 2 : 1]) : ''}
       ${fu}
     </div>`;
   const sb = $('#savebtn'); if (sb) sb.disabled = !draftReady(d);
@@ -588,9 +604,10 @@ function renderFollowCards(box, mode){
       </div>
       ${d.response === D1.seen ? `<div class="script"><b>Send this message:</b><div class="msg">${esc(FU_SEEN_WA).replace(/\n/g,'<br>')}</div>
           ${fuMsg ? `<a class="btn wa wafull" target="_blank" href="${fuMsg}" onclick="S.draft.fuSent=true;setTimeout(()=>{renderCards()},300)">💬 Send follow-up on WhatsApp</a>` : '<div class="hint">No WhatsApp number — call instead.</div>'}
-          ${d.fuSent ? '<div class="cs ok">✓ Follow-up opened in WhatsApp</div>' : ''}</div>` : ''}
+          ${d.fuSent ? '<div class="cs ok">✓ Follow-up opened in WhatsApp</div>' : ''}
+          ${d.fuSent && needsD1Proof(d) ? proofBox(D1_PROOF[D1.seen][0], D1_PROOF[D1.seen][1]) : ''}</div>` : ''}
       ${d.response === D1.notseen ? `<div class="script"><b>📞 Call them and say:</b><div class="msg">${esc(FU_NOTSEEN_SCRIPT)}</div>
-          ${needsCallAny(l) && !(S.call && S.call.tapped) ? '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>' : ''}</div>` : ''}
+          ${needsCallAny(l) && !(S.call && S.call.tapped) ? '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>' : !needsD1Proof(d) ? '' : proofBox(D1_PROOF[D1.notseen][0], D1_PROOF[D1.notseen][1])}</div>` : ''}
       <div class="furow">📅 Next: 2nd follow-up on <b>${fmtDate(addDays(2))}</b></div>
     </div>`;
   } else {
@@ -606,7 +623,7 @@ function renderFollowCards(box, mode){
   }
   refreshSave();
 }
-function pickD1(k){ const d = S.draft; d.response = D1[k]; d.fuSent = false; d.followUp = addDays(2); renderCards(); }
+function pickD1(k){ const d = S.draft; if (d.response !== D1[k]) d.proof = ''; d.response = D1[k]; d.fuSent = false; d.followUp = addDays(2); renderCards(); }
 function pickProof(inp){
   const f = inp.files && inp.files[0]; inp.value = '';
   if (!f) return;
@@ -629,13 +646,13 @@ function pickGroup(key){
   else if (d.group === key && key === 'send') { d.group = ''; d.response = ''; }
   else { d.group = key; d.response = G.value || ''; }
   if (!needsPicker(d)) d.picked = '';
-  if (d.group !== 'send') { d.proof = ''; d.waOpened = false; }
+  if (S._lastGroup !== d.group) { d.proof = ''; d.waOpened = false; } S._lastGroup = d.group;
   if (d.group === 'noresp' && (!d.followUp || d.followUp <= S.today)) d.followUp = addDays(1);   // never 'today' — it would come straight back
   if (d.group === 'send' && (!d.followUp || d.followUp <= S.today)) d.followUp = addDays(INTERESTED_FOLLOWUP_DAYS);
   if (d.group === 'neg') d.followUp = '';
   renderCards();
 }
-function pickSub(key, v){ S.draft.group = key; S.draft.response = S.draft.response === v ? '' : v; if (S.draft.response !== NOPICK && key === 'noresp') S.draft.proof = ''; renderCards(); }
+function pickSub(key, v){ S.draft.group = key; S.draft.response = S.draft.response === v ? '' : v;  renderCards(); }
 function pickWho(p){ S.draft.picked = S.draft.picked === p ? '' : p; renderCards(); }
 function setFu(n, clear){ S.draft.followUp = clear ? '' : addDays(n); renderCards(); }
 
@@ -672,9 +689,9 @@ async function saveLead(next){
   if (!admin) {
     const mode = fuMode(l);
     if (mode === 'd3' && !draftReady(d)) return toast('2nd follow-up: record a voice note or write a note', true);
-    if (mode === 'd1' && !draftReady(d)) return toast(d.response === D1.seen ? 'Tap "Send follow-up on WhatsApp" first' : d.response ? 'Tap WhatsApp Call first' : 'Choose Seen or Not seen', true);
+    if (mode === 'd1' && !draftReady(d)) return toast(!d.response ? 'Choose Seen or Not seen' : (d.response === D1.seen && !d.fuSent) ? 'Tap "Send follow-up on WhatsApp" first' : (d.response === D1.notseen && needsCallAny(l) && !(S.call && S.call.tapped)) ? 'Tap WhatsApp Call first' : 'Add the screenshot first', true);
     if (mode === 'std' && needsCall(l) && !(S.call && S.call.tapped)) return toast('Tap Call first', true);
-    if (mode === 'std' && needsNpProof(d) && !d.proof) return toast('Add a screenshot of the unanswered call first', true);
+    if (mode === 'std' && needsNpProof(d) && !d.proof) return toast('Add the call screenshot first', true);
     return repSave(l, d);
   }
   const list = admin ? adminList().map(x => x.id) : [];
@@ -728,11 +745,13 @@ function showDone(ok, text){
   return new Promise(r => setTimeout(() => { o.remove(); r(); }, 1300));
 }
 function applyLocal(l, d){            // what the server will do, so the queue moves on while offline
+  const prevResp = l.response, prevDay = l.updatedDay;
   const to = STATUS_OF[d.response];
   if (to) l.status = (to === 'Follow-up' && l.status === 'Interested') ? 'Interested' : to;
   l.response = d.response; l.attempts++; l.followUp = d.followUp || '';
   if (STAGE_OF[d.response]) l.fuStage = STAGE_OF[d.response];
   if (d.response === NOPICK && !S.landlineRep) { l.rep = '→ landline team'; l.passedFrom = 'Not picking · ' + S.name; }
+  else if (d.response === BUSY && !S.landlineRep && prevResp === BUSY && prevDay && prevDay < S.today) { l.rep = '→ landline team'; l.passedFrom = 'Busy 2 days · ' + S.name; }
 }
 async function repSave(l, d){
   const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(),
