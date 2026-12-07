@@ -107,7 +107,21 @@ tr.click:hover td{background:#f7f9fc;cursor:pointer}
 .btn.primary:disabled{background:#9aa9b9;border-color:#9aa9b9}
 .opt{font-weight:500;text-transform:none;letter-spacing:0;color:#98a2b3;margin-left:4px}
 .req{font-weight:700;text-transform:none;letter-spacing:0;color:var(--red);margin-left:4px;font-size:11px}
-.top.slim{flex-wrap:wrap}.hsub{font-size:11px;color:#cbd5e1;margin-top:4px}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.top.slim{flex-wrap:wrap}.hsub{font-size:11px;color:#cbd5e1;margin-top:4px}.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+.kpi{background:#fff;border:1.5px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi .kl{font-size:12px;font-weight:700;color:#64748b;text-transform:uppercase;letter-spacing:.03em}
+.kpi .kn{font-size:28px;font-weight:800;margin:2px 0}.kpi .ks{font-size:12px;color:#64748b}
+.kpi.good{border-color:#86efac;background:#f0fdf4}.kpi.warn{border-color:#fcd34d;background:#fffbeb}.kpi.bad{border-color:#fca5a5;background:#fef2f2}
+.tscroll{overflow-x:auto}.tbl td.bad{color:#b91c1c;font-weight:700;background:#fef2f2}.tbl td.warn{color:#b45309;font-weight:700;background:#fffbeb}
+.tbadge{background:#dc2626;color:#fff;border-radius:999px;font-size:11px;padding:1px 7px;margin-left:4px}
+.fug{font-size:15px;margin:16px 2px 8px}
+.fucard{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.fuhead{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.fuhead .click{cursor:pointer;color:#1e3a5f}.fuhead .btn{margin-left:4px}
+.fulast{font-size:12px;color:#475569;background:#f8fafc;border-radius:8px;padding:6px 8px;margin-top:8px}
+.funote{font-size:13px;color:#7c2d12;background:#fff7ed;border-radius:8px;padding:6px 8px;margin-top:6px}
+.furem{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}.furem input[type=date]{width:auto}
+.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
 .sgrid.sm{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
 .scard{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
 .scard:hover{border-color:#2563eb}
@@ -269,13 +283,14 @@ const REQUIRE_CALL_TAP = true;
 const REQUIRE_PROOF = true;
 const REQUIRE_NOPICK_PROOF = true; // every Not Picking / Busy / Negative / 1st follow-up needs a screenshot (new AND follow-up leads)
 const BUSY_DAYS_TO_LANDLINE = 2;    // Busy on 2 different days -> lead goes to the landline rep (Mushtaq) // 'Not Picking' on a NEW lead needs a screenshot of the unanswered call (not asked on follow-ups)       // Send Details: rep must upload a screenshot of the sent WhatsApp message    // reps must tap Call before they can save a result
-const INTERESTED_FOLLOWUP_DAYS = 1; // Send Details -> Day-1 follow-up the next day; Day-3 follow-up 2 days after that
+const SECOND_FU_DAYS = 1;          // 2nd (last) follow-up comes this many days after the 1st
+const INTERESTED_FOLLOWUP_DAYS = 1; // Send Details -> 1st follow-up next day (location msg) -> 2nd follow-up the day after (final call)
 const IDLE_MINUTES = 30;          // auto logout after this much inactivity
 
 /* ===== State ===== */
 const DONE_ST = ['Won','Lost','Dead'];
 const S = {token:null, role:null, name:null, leads:[], responses:[], reps:[], statuses:[], today:'', activity:{},
-  repFilter:null, q:'', tab:'dash', af:{rep:'',status:'',q:''}, sel:new Set(), open:null, draft:null, audioCache:{}};
+  repFilter:null, q:'', tab:'fu', af:{rep:'',status:'',q:''}, sel:new Set(), open:null, draft:null, audioCache:{}};
 const rec = {mr:null, chunks:[], blob:null, url:null, t0:0, timer:null};
 
 /* ===== Utils ===== */
@@ -439,11 +454,25 @@ function draftReady(d){
     if (d.response === D1.notseen) return !needsCallAny(l) || !!(S.call && S.call.tapped);
     return false;
   }
-  if (mode === 'd3') return !!d.response && (!!rec.blob || !!d.note.trim());   // voice note OR written note
-  return !!d.response && (!needsCall(l) || !!(S.call && S.call.tapped)) && (!needsProof(d) || !!d.proof) && (!needsNpProof(d) || !!d.proof);
+  if (mode === 'd3') return !!d.response && hasNote(d);   // reps: voice recording; admin: voice or note
+  return !!d.response && (!needsCall(l) || !!(S.call && S.call.tapped)) && (!needsProof(d) || !!d.proof) && (!needsNpProof(d) || !!d.proof)
+    && (!(S.role === 'rep' && isNeg(d)) || hasNote(d));
+}
+// Note & voice: reps see it only for "No need" / "Already using" (required) and on the 2nd follow-up (required). Admin always.
+const isNeg = d => /^Negative/.test(d.response || '');
+function noteRequired(d){ const l = lead(S.open); return S.role === 'rep' && (fuMode(l) === 'd3' || isNeg(d)); }
+function showNote(d){ const l = lead(S.open); return S.role !== 'rep' || fuMode(l) === 'd3' || isNeg(d); }
+const hasNote = d => !!rec.blob || (S.role !== 'rep' && !!String(d.note || '').trim());   // reps: voice recording only
+function syncNoteBox(){
+  const w = $('#notewrap'); if (!w) return;
+  const d = S.draft, req = noteRequired(d);
+  w.style.display = showNote(d) ? '' : 'none';
+  w.classList.toggle('need', req && !hasNote(d));
+  const lb = $('#notelbl'); if (lb) lb.innerHTML = req ? '<span class="req">voice recording required</span>' : '<span class="opt">optional</span>';
+  const ta = w.querySelector('textarea'); if (ta && isNeg(d)) ta.placeholder = 'Kya kaha client ne? Kyun nahi chahiye?';
 }
 const needsCallAny = l => REQUIRE_CALL_TAP && !!(l && waNum(l.phone));
-function refreshSave(){ const b = $('#savebtn'); if (b && !b.classList.contains('saving')) b.disabled = !draftReady(S.draft); }
+function refreshSave(){ syncNoteBox(); const b = $('#savebtn'); if (b && !b.classList.contains('saving')) b.disabled = !draftReady(S.draft); }
 
 /* ===== Call tracking: Call tap + time away from the app (≈ time in the dialer) ===== */
 function onCallTap(id){
@@ -550,8 +579,8 @@ function leadBody(l){
   const d = S.draft, wa = waNum(l.phone), admin = S.role === 'admin';
   const msg = encodeURIComponent(admin ? ADMIN_WA_TEMPLATE.replace('{business}', l.name)
                                        : (REP_WA_TEMPLATES[repKey(S.name)] || WA_TEMPLATE).replace('{rep}', cap(S.name)).replace('{business}', l.name).replace('{website}', WEBSITE_URL));
-  const noteHtml = `    <div class="box ${fuMode(l) === 'd3' ? 'need' : ''}"><h4>Note & voice ${fuMode(l) === 'd3' ? '<span class="req">voice or note required</span>' : '<span class="opt">optional</span>'}</h4>
-      <textarea class="in" rows="2" placeholder="${fuMode(l) === 'd3' ? 'What did the client say? Decision, objections, next step…' : 'Anything worth remembering…'}" oninput="S.draft.note=this.value;refreshSave()">${esc(d.note)}</textarea>
+  const noteHtml = `    <div id="notewrap" class="box ${fuMode(l) === 'd3' ? 'need' : ''}" ${showNote(S.draft) ? '' : 'style="display:none"'}><h4>${S.role === 'rep' ? '🎙 Voice feedback' : 'Note & voice'} <span id="notelbl">${noteRequired(S.draft) ? '<span class="req">voice recording required</span>' : '<span class="opt">optional</span>'}</span></h4>
+      <textarea class="in" ${S.role === 'rep' ? 'hidden' : ''} rows="2" placeholder="${fuMode(l) === 'd3' ? 'What did the client say? Decision, objections, next step…' : 'Anything worth remembering…'}" oninput="S.draft.note=this.value;refreshSave()">${esc(d.note)}</textarea>
       <div id="recbox" style="margin-top:10px"></div>
       ${l.recordings.length ? `<div class="recs" style="margin-top:10px">${l.recordings.slice().reverse().map(r => `
         <div class="ri"><span>🎙 ${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="playRec('${r.id}', this)">▶ Play</button></div>`).join('')}
@@ -702,22 +731,22 @@ function renderFollowCards(box, mode){
           ${d.fuSent && needsD1Proof(d) ? proofBox(D1_PROOF[D1.seen][0], D1_PROOF[D1.seen][1]) : ''}</div>` : ''}
       ${d.response === D1.notseen ? `<div class="script"><b>📞 Call them and say:</b><div class="msg">${esc(FU_NOTSEEN_SCRIPT)}</div>
           ${needsCallAny(l) && !(S.call && S.call.tapped) ? '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>' : !needsD1Proof(d) ? '' : proofBox(D1_PROOF[D1.notseen][0], D1_PROOF[D1.notseen][1])}</div>` : ''}
-      <div class="furow">📅 Next: 2nd follow-up on <b>${fmtDate(addDays(2))}</b></div>
+      <div class="furow">📅 Next: 2nd follow-up on <b>${fmtDate(addDays(SECOND_FU_DAYS))}</b></div>
     </div>`;
   } else {
     if (!d.response) { d.response = D3.done; d.followUp = ''; }
     box.innerHTML = `
     <div class="box fu3"><h4>📅 2nd follow-up · Note about this client</h4>
-      <div class="hint" style="margin-bottom:8px">Talk to the client, then record a <b>voice note</b> or write a <b>note</b> about this lead — one of them is enough.</div>
+      <div class="hint" style="margin-bottom:8px">${S.role === 'rep' ? 'Client se baat karein, phir neeche <b>● Record feedback</b> se voice note record karein.' : 'Talk to the client, then record a <b>voice note</b> or write a <b>note</b>.'}</div>
       <div class="checks">
-        <span class="${rec.blob?'ok':''}">${rec.blob?'✓':'○'} Voice note</span><span>or</span>
-        <span class="${d.note.trim()?'ok':''}">${d.note.trim()?'✓':'○'} Note</span>
+        <span class="${rec.blob?'ok':''}">${rec.blob?'✓':'○'} Voice note</span>
+        ${S.role === 'rep' ? '' : `<span>or</span><span class="${d.note.trim()?'ok':''}">${d.note.trim()?'✓':'○'} Note</span>`}
       </div>
     </div>`;
   }
   refreshSave();
 }
-function pickD1(k){ const d = S.draft; if (d.response !== D1[k]) d.proof = ''; d.response = D1[k]; d.fuSent = false; d.followUp = addDays(2); renderCards(); }
+function pickD1(k){ const d = S.draft; if (d.response !== D1[k]) d.proof = ''; d.response = D1[k]; d.fuSent = false; d.followUp = addDays(SECOND_FU_DAYS); renderCards(); }
 function pickProof(inp){
   const f = inp.files && inp.files[0]; inp.value = '';
   if (!f) return;
@@ -759,7 +788,7 @@ function pickSide(side){
   d.side = side;
   const cur = d.group === 'noresp' ? 'no' : d.group ? 'yes' : '';
   if (cur && cur !== side) { d.group = ''; d.response = ''; d.proof = ''; d.waOpened = false; d.waStep = 0; S._lastGroup = ''; }
-  renderCards(); thumbScroll();
+  renderCards(); syncNoteBox(); thumbScroll();
 }
 function pickOpt(v){
   const d = S.draft;
@@ -770,7 +799,7 @@ function pickOpt(v){
   if (key === 'noresp' && (!d.followUp || d.followUp <= S.today)) d.followUp = addDays(1);
   if (key === 'send' && (!d.followUp || d.followUp <= S.today)) d.followUp = addDays(INTERESTED_FOLLOWUP_DAYS);
   if (key === 'neg') d.followUp = '';
-  renderCards(); thumbScroll();
+  renderCards(); syncNoteBox(); thumbScroll();
 }
 function pickSub(key, v){ S.draft.group = key; S.draft.response = S.draft.response === v ? '' : v;  renderCards(); }
 function pickWho(p){ S.draft.picked = S.draft.picked === p ? '' : p; renderCards(); }
@@ -808,10 +837,11 @@ async function saveLead(next){
 
   if (!admin) {
     const mode = fuMode(l);
-    if (mode === 'd3' && !draftReady(d)) return toast('2nd follow-up: record a voice note or write a note', true);
+    if (mode === 'd3' && !draftReady(d)) return toast('2nd follow-up: record a voice note first', true);
     if (mode === 'd1' && !draftReady(d)) return toast(!d.response ? 'Choose Seen or Not seen' : (d.response === D1.seen && !d.fuSent) ? 'Tap "Send follow-up on WhatsApp" first' : (d.response === D1.notseen && needsCallAny(l) && !(S.call && S.call.tapped)) ? 'Tap WhatsApp Call first' : 'Add the screenshot first', true);
     if (mode === 'std' && needsCall(l) && !(S.call && S.call.tapped)) return toast('Tap Call first', true);
     if (mode === 'std' && needsNpProof(d) && !d.proof) return toast('Add the call screenshot first', true);
+    if (mode === 'std' && isNeg(d) && !hasNote(d)) return toast('Record a voice note: why they said no', true);
     return repSave(l, d);
   }
   const list = admin ? adminList().map(x => x.id) : [];
@@ -955,7 +985,10 @@ function renderRec(){
     b.innerHTML = `<div class="hint">New recording — will upload when you press Save.</div><audio controls src="${rec.url}"></audio>
       <div class="recrow" style="margin-top:6px"><button class="btn sm" onclick="resetRec();renderRec()">✕ Discard</button><button class="btn sm" onclick="startRec()">↺ Re-record</button></div>`;
   } else {
-    b.innerHTML = `<div class="recrow"><button class="btn rec" onclick="startRec()">● Record</button>
+    b.innerHTML = S.role === 'rep'
+      ? `<div class="recrow"><button class="btn rec" onclick="startRec()">● Record feedback</button></div>
+         <div class="hint" style="margin-top:6px">Call ke baad bol kar batayein client ne kya kaha.</div>`
+      : `<div class="recrow"><button class="btn rec" onclick="startRec()">● Record</button>
       <button class="btn" onclick="$('#fileRec').click()">⤒ Upload audio file</button></div>
       <div class="hint" style="margin-top:6px">Record a summary after the call, or upload the phone's call recording.</div>`;
   }
@@ -1042,6 +1075,114 @@ async function openAtt(id, btn){
     if (/^image\//.test(r.mime)) { el.innerHTML = `<img class="pfull" src="${url}">`; btn.textContent = 'Hide'; }
     else { const x = document.createElement('a'); x.href = url; x.download = a.name; document.body.appendChild(x); x.click(); x.remove(); btn.textContent = old; }
   } catch(e){ toast(e.message, true); btn.textContent = old; } finally { btn.disabled = false; }
+}
+
+
+/* ---------- admin: my follow-ups (interested leads + own reminders, date-wise) ---------- */
+function paneFU(){ paneHome(); }
+function fuHTML(){
+  const t = S.today, plus = n => { const d = new Date(t + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
+  const show = S.fuShow || 'open';
+  const F = S.fuF || (S.fuF = {rep: '', only: ''});
+  const L = S.leads.filter(l => (l.adminReminder || l.status === 'Interested') &&
+    (!F.rep || repKey(l.rep) === repKey(F.rep)) && (F.only !== 'close' || (l.status === 'Interested' && Number(l.fuStage) >= 3)) &&
+    (F.only !== 'rem' || l.adminReminder));
+  const fuReps = [...new Set(S.leads.filter(l => l.adminReminder || l.status === 'Interested').map(l => l.rep).filter(Boolean))].sort();
+  const when = l => l.adminReminder || '';
+  const groups = [
+    ['🔴 Overdue', l => when(l) && when(l) < t],
+    ['📅 Today', l => when(l) === t],
+    ['Tomorrow', l => when(l) === plus(1)],
+    ['This week', l => when(l) > plus(1) && when(l) <= plus(7)],
+    ['Later', l => when(l) > plus(7)],
+    ['⭐ Interested — no reminder yet', l => !when(l)]
+  ];
+  const lastLine = l => String(l.notes || '').split('\n')[0] || '';
+  const card = l => {
+    const wa = waNum(l.phone), stage = l.status === 'Interested' ? (Number(l.fuStage) >= 3 ? 'Follow-ups done — close it' : Number(l.fuStage) >= 2 ? 'Rep: 2nd follow-up due' : 'Rep: 1st follow-up due') : l.status;
+    return `<div class="fucard" id="fu_${l.id}">
+      <div class="fuhead"><div><b class="click" onclick="openLead('${l.id}')">${esc(l.name)}</b> ${badge(l.status)}
+        <div class="hint">${esc(l.phone)} · ${esc(l.rep || '—')} · ${esc(stage)}</div></div>
+        <div style="white-space:nowrap">${wa ? `<a class="btn sm wa" target="_blank" href="https://wa.me/${wa}">WhatsApp</a>` : ''}<a class="btn sm" href="tel:${digits(l.phone)}">Call</a></div></div>
+      ${lastLine(l) ? `<div class="fulast">${esc(lastLine(l))}</div>` : ''}
+      ${l.adminNote ? `<div class="funote">📝 ${esc(l.adminNote)}</div>` : ''}
+      ${l.recordings && l.recordings.length ? `<div class="furem"><button class="btn sm" onclick="fuVoice('${l.id}','${l.recordings[l.recordings.length - 1].id}', this)">▶ Rep's voice note (${esc(l.recordings[l.recordings.length - 1].by || '')} · ${esc(l.recordings[l.recordings.length - 1].at || '')})</button><span id="fuv_${l.id}"></span></div>` : ''}
+      <div class="furem">
+        <input type="date" class="in" id="fud_${l.id}" value="${esc(l.adminReminder)}">
+        <button class="btn sm" onclick="$('#fud_${l.id}').value='${plus(1)}'">Tomorrow</button>
+        <button class="btn sm" onclick="$('#fud_${l.id}').value='${plus(3)}'">+3 days</button>
+        <button class="btn sm" onclick="$('#fud_${l.id}').value='${plus(7)}'">+1 week</button>
+      </div>
+      <div class="furem"><input class="in" id="fun_${l.id}" placeholder="Note / reminder (e.g. demo Monday, call owner after 5pm)" style="flex:1">
+        <button class="btn sm primary" onclick="saveRem('${l.id}')">Save</button>
+        ${l.adminReminder ? `<button class="btn sm" onclick="saveRem('${l.id}', true)">✓ Done</button>` : ''}</div>
+    </div>`;
+  };
+  return `<div class="filters" style="margin-top:4px">
+      <select onchange="S.fuF.rep=this.value;paneHome()"><option value="">All reps</option>${fuReps.map(r => `<option ${F.rep===r?'selected':''}>${esc(r)}</option>`).join('')}</select>
+      <select onchange="S.fuF.only=this.value;paneHome()">${[['','All interested + reminders'],['close','Follow-ups done — close it'],['rem','Only my reminders']].map(([k,v]) => `<option value="${k}" ${F.only===k?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="muted" style="margin:6px 2px 4px">Your reminder does not change the rep's follow-up.</div>
+    ${groups.map(([title, f]) => { const g = L.filter(f).sort((a, b) => when(a).localeCompare(when(b)) || a.name.localeCompare(b.name));
+      return g.length ? `<h3 class="fug">${title} <span class="muted">(${g.length})</span></h3>${g.map(card).join('')}` : ''; }).join('') || '<div class="box muted">Nothing here for this filter.</div>'}`;
+}
+async function fuVoice(lid, fid, btn){
+  const el = $('#fuv_' + lid); if (!el) return;
+  if (el.innerHTML) { el.innerHTML = ''; return; }
+  btn.disabled = true; const t0 = btn.textContent; btn.textContent = 'Loading…';
+  try { if (!S.audioCache[fid]) { const r = await api('getRecording', S.token, fid); S.audioCache[fid] = `data:${r.mime};base64,${r.b64}`; }
+        el.innerHTML = `<audio controls autoplay src="${S.audioCache[fid]}" style="height:34px;vertical-align:middle"></audio>`; }
+  catch(e){ toast(e.message, true); } finally { btn.disabled = false; btn.textContent = t0; }
+}
+/* ---------- admin home: runway + team funnel/quality + my follow-ups ---------- */
+function paneHome(){
+  const TS = S.teamStats || {reps: {}}, W = S.homeWin || 'd7';
+  const newLeft = S.leads.filter(l => l.status === 'New' && digits(l.phone)).length;
+  const per = TS.freshPerDay || 0, days = per ? Math.ceil(newLeft / per) : null;
+  const runCls = days === null ? '' : days <= 3 ? 'bad' : days <= 7 ? 'warn' : 'good';
+  const dueRem = S.leads.filter(l => l.adminReminder && l.adminReminder <= S.today).length;
+  const toClose = S.leads.filter(l => l.status === 'Interested' && Number(l.fuStage) >= 3).length;
+  const negNoVoice = name => S.leads.filter(l => /^Negative/.test(l.response || '') && repKey(l.updatedBy) === repKey(name) && !(l.recordings || []).length).length;
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const active = S.reps.filter(r => r.active).map(r => repKey(r.name));
+  S.reps.filter(r => r.active && !Object.values(TS.reps).some(x => repKey(x.name) === repKey(r.name)))
+    .forEach(r => TS.reps[repKey(r.name)] = {name: r.name, all: {}, d7: {}});
+  const rows = Object.values(TS.reps).filter(r => active.includes(repKey(r.name)) || (r.all && r.all.calls))
+    .map(r => Object.assign({name: r.name, active: active.includes(repKey(r.name))}, r[W] || {}))
+    .filter(r => r.calls || r.active).sort((a, b) => (b.won || 0) - (a.won || 0) || (b.interested || 0) - (a.interested || 0) || (b.calls || 0) - (a.calls || 0));
+  const flag = (v, warnAt, badAt) => v === '—' ? '' : (parseInt(v) >= badAt ? 'bad' : parseInt(v) >= warnAt ? 'warn' : '');
+  $('#pane').innerHTML = `
+  <div class="kpis">
+    <div class="kpi ${runCls}"><div class="kl">Fresh leads runway</div><div class="kn">${days === null ? '—' : days + ' day' + (days === 1 ? '' : 's')}</div>
+      <div class="ks">${newLeft} new numbers left · ~${per}/day called${days !== null && days <= 7 ? ' · <b>add more leads soon</b>' : ''}</div></div>
+    <div class="kpi ${dueRem ? 'warn' : ''}"><div class="kl">Your reminders due</div><div class="kn">${dueRem}</div><div class="ks">today + overdue</div></div>
+    <div class="kpi ${toClose ? 'good' : ''}"><div class="kl">Ready to close</div><div class="kn">${toClose}</div><div class="ks">interested, follow-ups done</div></div>
+  </div>
+  <div class="box">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h4 style="margin:0">Team — funnel and quality</h4>
+      <select onchange="S.homeWin=this.value;paneHome()"><option value="d7" ${W==='d7'?'selected':''}>Last 7 days</option><option value="all" ${W==='all'?'selected':''}>All time</option></select></div>
+    <div class="tbl" style="max-height:none;margin-top:8px"><table>
+      <tr><th>Rep</th><th class="num">Called</th><th class="num">Answered</th><th class="num">Interested</th><th class="num">Won</th>
+        <th class="num" title="Calls marked Not Picking">Not picking</th><th class="num" title="Answered calls shorter than 10 seconds">&lt;10s calls</th>
+        <th class="num" title="Saved without tapping Call">No call tap</th><th class="num" title="No need / Already using saved without a voice note">Neg. no voice</th></tr>
+      ${rows.map(r => { const np = pct(r.notPicking, r.calls), u10 = pct(r.under10, r.calls), nv = negNoVoice(r.name);
+        return `<tr><td><b>${esc(r.name)}</b>${r.active ? '' : ' <span class="muted">(off)</span>'}</td>
+        <td class="num">${r.leads || 0}</td>
+        <td class="num">${r.answered || 0} <span class="muted">${pct(r.answered, r.leads)}</span></td>
+        <td class="num">${r.interested || 0} <span class="muted">${pct(r.interested, r.answered)}</span></td>
+        <td class="num"><b>${r.won || 0}</b> <span class="muted">${pct(r.won, r.interested)}</span></td>
+        <td class="num ${flag(np, 60, 80)}">${np}</td><td class="num ${flag(u10, 10, 25)}">${u10}</td>
+        <td class="num ${r.noTap ? 'bad' : ''}">${r.noTap || 0}</td><td class="num ${nv ? 'warn' : ''}">${nv}</td></tr>`; }).join('') || '<tr><td colspan="9" class="muted">No calls yet.</td></tr>'}
+    </table></div>
+    <div class="hint" style="margin-top:6px">Called = different leads called. % under each step = of the step before. Red/orange = worth checking (open 📸 Screenshots for that rep).</div>
+  </div>
+  <h3 class="fug" style="margin-top:18px">⭐ My follow-ups</h3>
+  ${fuHTML()}`;
+}
+async function saveRem(id, done){
+  const date = done ? '' : $('#fud_' + id).value, note = $('#fun_' + id).value.trim();
+  if (!done && !date && !note) return toast('Pick a date or write a note', true);
+  try { replaceLead(await api('setAdminReminder', S.token, id, date, note, !!done)); toast(done ? 'Reminder done' : 'Saved'); paneHome(); }
+  catch(e){ toast(e.message, true); }
 }
 
 /* ---------- screenshots gallery (admin) ---------- */
@@ -1150,13 +1291,14 @@ async function playRec(id, btn){
 
 /* ===== Admin ===== */
 function renderAdmin(){
-  const tabs = [['dash','Dashboard'],['leads','All leads'],['shots','📸 Screenshots'],['add','Add leads'],['team','Team']];
+  const remN = S.leads.filter(l => l.adminReminder && l.adminReminder <= S.today).length;
+  const tabs = [['fu', '🏠 Home' + (remN ? ` <span class="tbadge">${remN}</span>` : '')],['dash','Details'],['leads','All leads'],['shots','📸 Screenshots'],['add','Add leads'],['team','Team']];
   $('#app').innerHTML = `
   <header class="top"><div><div class="hi">Luma ERP Marketing · Admin</div><div class="sub">${S.leads.length} leads · ${S.reps.filter(r=>r.active).length} active reps</div></div>
     <div style="white-space:nowrap"><button class="icon" onclick="load()">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
   <div class="tabs">${tabs.map(([k,t]) => `<button class="tab ${S.tab===k?'on':''}" onclick="S.tab='${k}';renderAdmin()">${t}</button>`).join('')}</div>
   <div class="wrap" id="pane"></div>`;
-  ({dash:paneDash, leads:paneLeads, shots:paneShots, add:paneAdd, team:paneTeam})[S.tab]();
+  ({fu:paneHome, dash:paneDash, leads:paneLeads, shots:paneShots, add:paneAdd, team:paneTeam})[S.tab]();
 }
 
 function paneDash(){
