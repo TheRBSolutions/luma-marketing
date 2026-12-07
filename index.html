@@ -673,7 +673,7 @@ function renderCards(){
           <button class="btn wa wafull ${d.waStep >= 2 ? 'done' : ''}" ${d.waStep >= 1 ? '' : 'disabled'} onclick="shareOffer()">${d.waStep >= 2 ? '✓' : '②'} Send image + details</button>
           <div class="hint">${d.waStep >= 1 ? 'In the share list pick <b>WhatsApp</b> → this chat is at the top → Send. The image goes with the message under it.' : 'Send the Salam first, then come back here for step ②.'}</div></div>`
         : `<a class="btn wa wafull" target="_blank" href="${waLink(lead(S.open))}" onclick="S.draft.waOpened=true;setTimeout(renderCards,300)">💬 Send details on WhatsApp</a>`}
-        <div class="proof ${d.proof ? 'ok' : (d.waOpened ? 'need' : '')}">
+        <div class="proof ${d.proof ? 'ok' : (d.waOpened ? 'need' : '')}" ${(d.waOpened || d.proof) ? '' : 'style="display:none"'}>
           ${d.proof ? `<img class="pthumb" src="${d.proof}" alt="screenshot"><div style="flex:1"><b>✓ Screenshot added</b><div class="hint">Proof that the message was sent</div></div>
               <label class="btn sm">Change<input type="file" accept="image/*" hidden onchange="pickProof(this)"></label>`
             : `<div style="flex:1"><b>📸 Upload a screenshot of the sent message</b> <span class="req">required</span>
