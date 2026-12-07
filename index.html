@@ -550,6 +550,13 @@ function leadBody(l){
   const d = S.draft, wa = waNum(l.phone), admin = S.role === 'admin';
   const msg = encodeURIComponent(admin ? ADMIN_WA_TEMPLATE.replace('{business}', l.name)
                                        : (REP_WA_TEMPLATES[repKey(S.name)] || WA_TEMPLATE).replace('{rep}', cap(S.name)).replace('{business}', l.name).replace('{website}', WEBSITE_URL));
+  const noteHtml = `    <div class="box ${fuMode(l) === 'd3' ? 'need' : ''}"><h4>Note & voice ${fuMode(l) === 'd3' ? '<span class="req">voice or note required</span>' : '<span class="opt">optional</span>'}</h4>
+      <textarea class="in" rows="2" placeholder="${fuMode(l) === 'd3' ? 'What did the client say? Decision, objections, next step…' : 'Anything worth remembering…'}" oninput="S.draft.note=this.value;refreshSave()">${esc(d.note)}</textarea>
+      <div id="recbox" style="margin-top:10px"></div>
+      ${l.recordings.length ? `<div class="recs" style="margin-top:10px">${l.recordings.slice().reverse().map(r => `
+        <div class="ri"><span>🎙 ${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="playRec('${r.id}', this)">▶ Play</button></div>`).join('')}
+        <audio id="player" controls style="display:none"></audio></div>` : ''}
+    </div>`;
   const attachHtml = `${admin ? `<div class="box"><h4>📎 Photos & files <span class="opt">admin</span></h4><div id="attbox"></div>
       <label class="btn sm" style="margin-top:8px;cursor:pointer">+ Add photo / file<input type="file" multiple hidden onchange="addAttachments(this)"></label>
       <div class="hint" style="margin-top:6px">Shop photos, visiting cards, quotations, PDFs… (max 15 MB each)</div></div>` : ''}`;
@@ -579,17 +586,8 @@ function leadBody(l){
         <option value="">— Unassigned —</option>${S.reps.map(r => `<option ${r.name===d.rep?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
       <div><label class="f" style="margin-top:0">Status</label><select class="in" onchange="S.draft.status=this.value">
         ${S.statuses.map(s => `<option ${s===d.status?'selected':''}>${s}</option>`).join('')}</select></div></div></div>` : ''}
-    ${admin ? '<div id="cards"></div>' : ''}
-    <div class="box ${fuMode(l) === 'd3' ? 'need' : ''}"><h4>Note & voice ${fuMode(l) === 'd3' ? '<span class="req">voice or note required</span>' : '<span class="opt">optional</span>'}</h4>
-      <textarea class="in" rows="2" placeholder="${fuMode(l) === 'd3' ? 'What did the client say? Decision, objections, next step…' : 'Anything worth remembering…'}" oninput="S.draft.note=this.value;refreshSave()">${esc(d.note)}</textarea>
-      <div id="recbox" style="margin-top:10px"></div>
-      ${l.recordings.length ? `<div class="recs" style="margin-top:10px">${l.recordings.slice().reverse().map(r => `
-        <div class="ri"><span>🎙 ${esc(r.at)} · ${esc(r.by)}</span><button class="btn sm" onclick="playRec('${r.id}', this)">▶ Play</button></div>`).join('')}
-        <audio id="player" controls style="display:none"></audio></div>` : ''}
-    </div>
-    ${attachHtml}
-    ${proofHist}
-    ${!admin ? '<div id="cards" class="thumbzone"></div>' : ''}`;
+    ${admin ? '<div id="cards"></div>' + noteHtml + attachHtml + proofHist
+            : proofHist + '<div id="cards" class="thumbzone"></div>' + noteHtml}`;
 }
 
 function detailsText(){
