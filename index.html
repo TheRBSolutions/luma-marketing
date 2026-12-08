@@ -80,6 +80,10 @@ audio{width:100%;margin-top:8px}
 .tabs{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:0 12px;overflow-x:auto;position:sticky;top:58px;z-index:4}
 .tab{border:0;background:none;padding:12px 14px;font-weight:600;color:var(--mute);border-bottom:3px solid transparent;white-space:nowrap}
 .tab.on{color:var(--navy);border-color:var(--navy)}
+.replies{margin-top:8px;display:flex;flex-direction:column;gap:6px}
+.rp{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;line-height:1.4}
+.rp b{display:block;color:#1e3a5f;margin-bottom:2px}
+.vnote{margin:6px 0 0 18px;padding:0;font-size:13px;line-height:1.55}
 .swbox{margin:4px 0 8px;padding:10px;border:1.5px solid #f59e0b;background:#fffbeb;border-radius:10px}.swbox b{display:block;font-size:13px;margin-bottom:6px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -258,7 +262,9 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 /* ===== Settings you may edit ===== */
 const WEBSITE_URL = "https://www.youtube.com/watch?v=T0SW-SDtTQg";   // YouTube demo video shown in the reps' WhatsApp message
 const API_URL = "https://script.google.com/macros/s/AKfycbyIXLq2uho852EXufu40nFn7O8kPfT92iZwqz1YQfm9dBef-Nl3dRWSE_fhcnGyHsuL/exec";
-const WA_TEMPLATE = "Luma ERP vs Khata — farq upar tasveer mein dekhein 👆\n\n🎁 *1 hafta FREE trial*\n🎥 Software demo: {website}\n\nDemo dekh kar humein batayein, we are waiting for your message.";
+const OFFICE_MAP_URL = "https://maps.app.goo.gl/LrQHpRJuZnH7eufj9";   // our Lahore location on Google Maps
+const REG_LINE = "Govt. of Punjab registered business (Reg. No. 2026110030)";
+const WA_TEMPLATE = "Luma ERP vs Khata — farq upar tasveer mein dekhein 👆\n\n🎁 *1 hafta FREE trial*\n🎥 Software demo: {website}\n\nDemo dekh kar humein batayein, we are waiting for your message.\n\n🏢 Hum Lahore based registered company hain:\n✅ The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL;
 const ADMIN_WA_TEMPLATE = "Assalam-o-Alaikum!\n\nI am Rameez Butt, Owner of The RBs Solutions. Hum ap keh demo par kaam kar raheh hai, Insha'Allah, kaal subah ap kouh send kardeh geh demo of our Luma ERP Software.";
 // Per-rep WhatsApp message (key = rep login name in lowercase). Reps not listed use WA_TEMPLATE.
 const AHMED_WA = WA_TEMPLATE;   // same message for everyone now
@@ -268,10 +274,21 @@ const REP_WA_TEMPLATES = { 'ahmed': AHMED_WA, 'ahmed sis': AHMED_WA };
 // Follow-up messages (Interested leads)
 const OFFER_IMAGE = "offer.jpg";   // image sent FIRST with the details (put the file next to index.html in the repo). "" = no image
 const GREETING_WA = "Assalam-o-Alaikum! 👋";   // step 1: opens the chat so it shows at the top of WhatsApp's share list
-const OFFICE_MAP_URL = "https://maps.app.goo.gl/LrQHpRJuZnH7eufj9";   // our Lahore location on Google Maps
-const REG_LINE = "Govt. of Punjab registered business (Reg. No. 2026110030)";
 const FU_SEEN_WA = "Assalam-o-Alaikum, good morning!\nBas poochna tha, kya phir decide kiya software ke mutaliq?\n\nHum Lahore based company hain:\n✅ The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL;
-const FU_NOTSEEN_SCRIPT = "Assalam-o-Alaikum! Humne aap ko Luma ERP software ka demo video WhatsApp par share kiya tha, lagta hai aap dekh nahi sake. Aap ka one week FREE trial khatam hone wala hai — 3 minute ka video zaroor dekh lein aur hamein batayein.";
+// 2nd follow-up (day 3): final call
+const FU3_OPEN = "Assalam-o-Alaikum! Hum The RBs Solutions, Lahore se call kar rahe hain. Luma ERP ke silsile mein — aap ne demo video dekh liya tha?";
+const FU3_REPLIES = [
+  ['"Haan, dekha"', 'Kaisa laga? Dukaan mein sab se zyada mushkil kis cheez mein hoti hai — stock, udhaar ya hisaab? → 1 hafta FREE trial shuru kar dete hain, setup aur purana khata hum free daalenge. Kab ka time theek hai — aaj ya kal?'],
+  ['"Abhi nahi dekha"', 'Koi baat nahi, sirf 3 minute ka hai. Kal is waqt dobara call kar loon, ya WhatsApp par link dobara bhej doon?'],
+  ['"Mehenga hai"', 'Ek accountant ki tankhwah ka 10–15% hai, aur pehla hafta bilkul free. Pehle try karein, phir faisla karein.'],
+  ['"Pehle se software / khata hai"', 'Kaun sa use kar rahe hain? Luma mein stock, munafa aur staff login bhi hain — trial mein farq khud dekh lein.'],
+  ['"Zarurat nahi"', 'Theek hai, shukriya! Kabhi zarurat ho to isi number par WhatsApp kar dein.']
+];
+// 1st follow-up (day 2): short reminder call, then hang up
+const FU_CALL_SCRIPT = "Assalam-o-Alaikum! Hum The RBs Solutions, Lahore se call kar rahe hain. Kal humne aap ko WhatsApp par Luma ERP software ka demo video aur apni details bheji thi — waqt nikaal kar zaroor dekh lijiye ga. Aap ke liye 1 hafta FREE trial bhi hai. Koi sawal ho to isi number par WhatsApp kar dein. Shukriya!";
+const FU_NOTSEEN_SCRIPT = "Assalam-o-Alaikum! Hum The RBs Solutions, Lahore se call kar rahe hain. Kal humne aap ko WhatsApp par Luma ERP software ka chhota sa video bheja tha — 3 minute ka hai, zaroor dekh lein. 1 hafta free trial bhi hai. Koi sawal ho to isi number par WhatsApp kar dein. Shukriya!";
+// Not seen: after the call, this goes on WhatsApp (video again + trust proof)
+const FU_NOTSEEN_WA = "Assalam-o-Alaikum! Humne kal aap ko Luma ERP ka 3 minute ka demo bheja tha, waqt nikaal kar zaroor dekhein:\n🎥 {website}\n🎁 1 hafta FREE trial\n\nHum Lahore based company hain:\n✅ The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL;
 
 const COMMISSION_RATE = 0.10;
 const PRICE_DEFAULT = 7500;                               // Rs/month quoted by most reps
@@ -424,7 +441,7 @@ const needsPicker = d => false;   // 'Who picked up' card removed
 const needsProof = d => S.role === 'rep' && !S.landlineRep && REQUIRE_PROOF && d.response === 'Send Details' && !!waLink(lead(S.open));
 /* Follow-up mode for Interested leads: 'd1' = Day-1 (seen / not seen), 'd3' = Day-3 (voice + note required) */
 const fuMode = l => (S.role === 'rep' && !S.landlineRep && l && l.status === 'Interested' && !(S.shownStatus && S.shownStatus[l.id] === 'New')) ? (Number(l.fuStage) >= 2 ? 'd3' : 'd1') : 'std';
-const D1 = {seen: '1st follow-up - Seen, message sent', notseen: '1st follow-up - Not seen, called'};
+const D1 = {call: '1st follow-up - Reminder call', seen: '1st follow-up - Seen, message sent', notseen: '1st follow-up - Not seen, called'};
 const D3 = {done: '2nd follow-up - Note recorded'};
 const NOPICK = 'No Response - Not Picking';
 const NOWA = 'No Response - Not on WhatsApp';
@@ -440,8 +457,9 @@ const PROOF_TEXT = {
 };
 // screenshot needed for every call result except Send Details (which has its own WhatsApp proof)
 const needsNpProof = d => { const l = lead(S.open); return S.role === 'rep' && !S.landlineRep && REQUIRE_NOPICK_PROOF && !!PROOF_TEXT[d.response] && !!l && !!l.phone; };
-const D1_PROOF = {[D1.seen]: ['Screenshot of the follow-up message you sent', 'Send the message on WhatsApp, then screenshot the chat.'],
-                  [D1.notseen]: ['Screenshot of the call', 'WhatsApp chat or call log showing your call.']};
+const D1_PROOF = {[D1.call]: ['Screenshot of the call', 'WhatsApp chat or call log showing your reminder call.'],
+                  [D1.seen]: ['Screenshot of the follow-up message you sent', 'Send the message on WhatsApp, then screenshot the chat.'],
+                  [D1.notseen]: ['Screenshot of the chat', 'WhatsApp chat showing your call and the message you sent.']};
 const needsD1Proof = d => S.role === 'rep' && !S.landlineRep && REQUIRE_NOPICK_PROOF && !!D1_PROOF[d.response];
 // Busy again on a later day -> the lead goes to the landline rep
 const busyGoesAway = d => { const l = lead(S.open); return d.response === BUSY && S.role === 'rep' && !S.landlineRep && !!l &&
@@ -454,9 +472,10 @@ const proofBox = (title, hint) => { const d = S.draft; return `<div class="proof
 function draftReady(d){
   const l = lead(S.open), mode = fuMode(l);
   if (mode === 'd1') {
+    if (d.response === D1.call) return (!needsCallAny(l) || !!(S.call && S.call.tapped)) && (!needsD1Proof(d) || !!d.proof);
     if (needsD1Proof(d) && !d.proof) return false;
     if (d.response === D1.seen) return !!d.fuSent;
-    if (d.response === D1.notseen) return !needsCallAny(l) || !!(S.call && S.call.tapped);
+    if (d.response === D1.notseen) return (!needsCallAny(l) || !!(S.call && S.call.tapped)) && (!waNum(l.phone) || !!d.fuSent);
     return false;
   }
   if (mode === 'd3') return !!d.response && hasNote(d);   // reps: voice recording; admin: voice or note
@@ -748,27 +767,26 @@ function renderCards(){
 function renderFollowCards(box, mode){
   const d = S.draft, l = lead(S.open), wa = waNum(l.phone);
   if (mode === 'd1') {
-    const fuMsg = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(FU_SEEN_WA)}` : '';
+    const fuMsg = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(FU_SEEN_WA)}` : "";
+    const nsMsg = FU_NOTSEEN_WA.replace("{website}", WEBSITE_URL), nsLink = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(nsMsg)}` : "";
+    if (!d.response) { d.response = D1.call; d.followUp = addDays(SECOND_FU_DAYS); }
+    const called = !needsCallAny(l) || !!(S.call && S.call.tapped);
     box.innerHTML = `
-    <div class="box fu1"><h4>📅 1st follow-up · Did they see your message & video?</h4>
-      <div class="hint" style="margin-bottom:8px">Open their WhatsApp chat and check the ticks (blue ✓✓ = seen).</div>
-      <div class="pick">
-        <button class="${d.response===D1.seen?'on':''}" onclick="pickD1('seen')">👁 Seen</button>
-        <button class="${d.response===D1.notseen?'on':''}" onclick="pickD1('notseen')">🚫 Not seen</button>
-      </div>
-      ${d.response === D1.seen ? `<div class="script"><b>Send this message:</b><div class="msg">${esc(FU_SEEN_WA).replace(/\n/g,'<br>')}</div>
-          ${fuMsg ? `<a class="btn wa wafull" target="_blank" href="${fuMsg}" onclick="S.draft.fuSent=true;setTimeout(()=>{renderCards()},300)">💬 Send follow-up on WhatsApp</a>` : '<div class="hint">No WhatsApp number — call instead.</div>'}
-          ${d.fuSent ? '<div class="cs ok">✓ Follow-up opened in WhatsApp</div>' : ''}
-          ${d.fuSent && needsD1Proof(d) ? proofBox(D1_PROOF[D1.seen][0], D1_PROOF[D1.seen][1]) : ''}</div>` : ''}
-      ${d.response === D1.notseen ? `<div class="script"><b>📞 Call them and say:</b><div class="msg">${esc(FU_NOTSEEN_SCRIPT)}</div>
-          ${needsCallAny(l) && !(S.call && S.call.tapped) ? '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>' : !needsD1Proof(d) ? '' : proofBox(D1_PROOF[D1.notseen][0], D1_PROOF[D1.notseen][1])}</div>` : ''}
+    <div class="box fu1"><h4>📅 1st follow-up · Reminder call</h4>
+      <div class="script"><b>📞 Call, say this, then hang up:</b><div class="msg">${esc(FU_CALL_SCRIPT.replace('{rep}', cap(S.name)))}</div>
+        ${called ? (needsD1Proof(d) ? proofBox(D1_PROOF[D1.call][0], D1_PROOF[D1.call][1]) : '') : '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>'}</div>
       <div class="furow">📅 Next: 2nd follow-up on <b>${fmtDate(addDays(SECOND_FU_DAYS))}</b></div>
     </div>`;
   } else {
     if (!d.response) { d.response = D3.done; d.followUp = ''; }
     box.innerHTML = `
-    <div class="box fu3"><h4>📅 2nd follow-up · Note about this client</h4>
-      <div class="hint" style="margin-bottom:8px">${S.role === 'rep' ? 'Client se baat karein, phir neeche <b>● Record feedback</b> se voice note record karein.' : 'Talk to the client, then record a <b>voice note</b> or write a <b>note</b>.'}</div>
+    <div class="box fu3"><h4>📅 2nd follow-up · Final call</h4>
+      <div class="script"><b>📞 Call and say:</b><div class="msg">${esc(FU3_OPEN.replace('{rep}', cap(S.name)))}</div>
+        <div class="replies">${FU3_REPLIES.map(([q, a]) => `<div class="rp"><b>${esc(q)}</b><span>${esc(a)}</span></div>`).join('')}</div>
+        <div class="hint" style="margin-top:6px">End with: <b>"Shukriya, Allah Hafiz!"</b></div></div>
+      <div class="script" style="margin-top:8px"><b>🎙 Voice note mein batayein (20 sec):</b>
+        <ol class="vnote"><li>Kis se baat hui — owner ya staff (naam)</li><li>Demo dekha? haan / nahi</li><li>Interest: 🔥 hot · 🙂 warm · ❄️ cold</li><li>Objection: price / pehle se software / time nahi</li><li>Next step: e.g. "trial kal 4 baje", "Monday call"</li></ol></div>
+      <div class="hint" style="margin:8px 0">${S.role === 'rep' ? 'Call ke baad neeche <b>● Record feedback</b> se voice note record karein.' : 'Talk to the client, then record a <b>voice note</b> or write a <b>note</b>.'}</div>
       <div class="checks">
         <span class="${rec.blob?'ok':''}">${rec.blob?'✓':'○'} Voice note</span>
         ${S.role === 'rep' ? '' : `<span>or</span><span class="${d.note.trim()?'ok':''}">${d.note.trim()?'✓':'○'} Note</span>`}
@@ -871,6 +889,7 @@ async function saveLead(next){
   if (!admin) {
     const mode = fuMode(l);
     if (mode === 'd3' && !draftReady(d)) return toast('2nd follow-up: record a voice note first', true);
+    if (mode === 'd1' && d.response === D1.call && !draftReady(d)) return toast(needsCallAny(l) && !(S.call && S.call.tapped) ? 'Tap WhatsApp Call first' : 'Add the call screenshot first', true);
     if (mode === 'd1' && !draftReady(d)) return toast(!d.response ? 'Choose Seen or Not seen' : (d.response === D1.seen && !d.fuSent) ? 'Tap "Send follow-up on WhatsApp" first' : (d.response === D1.notseen && needsCallAny(l) && !(S.call && S.call.tapped)) ? 'Tap WhatsApp Call first' : 'Add the screenshot first', true);
     if (mode === 'std' && needsCall(l) && !(S.call && S.call.tapped)) return toast('Tap Call first', true);
     if (mode === 'std' && needsNpProof(d) && !d.proof) return toast('Add the call screenshot first', true);
@@ -906,9 +925,9 @@ async function saveLead(next){
 
 /* ===== Rep save: saving… → saved ✓ (or queued offline) → next lead ===== */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const STATUS_OF = {'No Response - Wrong Number':'Dead','Negative - Too Expensive':'Lost','Negative - Other':'Lost','No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','No Response - Not on WhatsApp':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
+const STATUS_OF = {'1st follow-up - Reminder call':'Interested','No Response - Wrong Number':'Dead','Negative - Too Expensive':'Lost','Negative - Other':'Lost','No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','No Response - Not on WhatsApp':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
   'Day1 - Seen, follow-up sent':'Interested','Day1 - Not seen, called':'Interested','Day3 - Note recorded':'Interested','Day3 - Still interested':'Interested','Day3 - Not interested':'Lost','1st follow-up - Seen, message sent':'Interested','1st follow-up - Not seen, called':'Interested','2nd follow-up - Note recorded':'Interested'};
-const STAGE_OF = {'Send Details':1,'Day1 - Seen, follow-up sent':2,'Day1 - Not seen, called':2,'Day3 - Note recorded':3,'Day3 - Still interested':3,'Day3 - Not interested':3,'1st follow-up - Seen, message sent':2,'1st follow-up - Not seen, called':2,'2nd follow-up - Note recorded':3};
+const STAGE_OF = {'1st follow-up - Reminder call':2,'Send Details':1,'Day1 - Seen, follow-up sent':2,'Day1 - Not seen, called':2,'Day3 - Note recorded':3,'Day3 - Still interested':3,'Day3 - Not interested':3,'1st follow-up - Seen, message sent':2,'1st follow-up - Not seen, called':2,'2nd follow-up - Note recorded':3};
 let QUEUE = loadQueue(), flushing = false;
 function loadQueue(){ try { return JSON.parse(localStorage.getItem('ld_queue') || '[]'); } catch(e){ return []; } }
 function saveQueue(){
