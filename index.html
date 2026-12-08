@@ -280,7 +280,8 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const DAILY_TARGET = 20;          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
+const DAILY_TARGET = 20;
+const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
 const CALL_VIA_WHATSAPP = true;   // mobile numbers: Call opens WhatsApp (landlines always use a normal call)
 const REQUIRE_CALL_TAP = true;
 const REQUIRE_PROOF = true;
@@ -422,7 +423,7 @@ const PICKERS = ['Boss / Owner', 'Other (staff)'];
 const needsPicker = d => false;   // 'Who picked up' card removed
 const needsProof = d => S.role === 'rep' && !S.landlineRep && REQUIRE_PROOF && d.response === 'Send Details' && !!waLink(lead(S.open));
 /* Follow-up mode for Interested leads: 'd1' = Day-1 (seen / not seen), 'd3' = Day-3 (voice + note required) */
-const fuMode = l => (S.role === 'rep' && l && l.status === 'Interested' && !(S.shownStatus && S.shownStatus[l.id] === 'New')) ? (Number(l.fuStage) >= 2 ? 'd3' : 'd1') : 'std';
+const fuMode = l => (S.role === 'rep' && !S.landlineRep && l && l.status === 'Interested' && !(S.shownStatus && S.shownStatus[l.id] === 'New')) ? (Number(l.fuStage) >= 2 ? 'd3' : 'd1') : 'std';
 const D1 = {seen: '1st follow-up - Seen, message sent', notseen: '1st follow-up - Not seen, called'};
 const D3 = {done: '2nd follow-up - Note recorded'};
 const NOPICK = 'No Response - Not Picking';
@@ -558,8 +559,9 @@ function renderRep(){
   if (l && S.open !== l.id) { S.open = l.id; S.draft = newDraft(l); resetRec(); }
   if (!l) S.open = null;
   const T = S.myToday || {fresh: S.myCalls || 0, followup: 0, interested: 0};
-  const done = T.fresh, n = done + 1, hit = done >= DAILY_TARGET;
-  const pct = Math.min(100, Math.round(done / DAILY_TARGET * 100));
+  const LR = !!S.landlineRep, TARGET = LR ? LANDLINE_TARGET : DAILY_TARGET;
+  const done = LR ? T.fresh + T.followup + T.interested : T.fresh, n = done + 1, hit = done >= TARGET;
+  const pct = Math.min(100, Math.round(done / TARGET * 100));
   const mine = S.leads.filter(x => !String(x.rep).startsWith('→'));
   const fuDue = mine.filter(x => x.status === 'Follow-up' && isDue(x)).length;
   const intDue = mine.filter(x => x.status === 'Interested' && isDue(x)).length;
@@ -568,9 +570,10 @@ function renderRep(){
   const nextFu = S.leads.filter(x => x.followUp && !DONE_ST.includes(x.status) && x.followUp > S.today).map(x => x.followUp).sort()[0];
   $('#app').innerHTML = `
   <header class="top slim"><div style="flex:1">
-      <div class="hi">${hit ? `🎯 ${done} new leads called · target done` : `New leads: ${done} of ${DAILY_TARGET}`}</div>
+      <div class="hi">${LR ? (hit ? `🎯 ${done} calls today · target done` : `Calls today: ${done} of ${TARGET}`)
+        : (hit ? `🎯 ${done} new leads called · target done` : `New leads: ${done} of ${TARGET}`)}</div>
       <div class="bar tg"><i style="width:${pct}%"></i></div>
-      ${T.followup + T.interested ? `<div class="hsub">+ ${T.followup + T.interested} follow-up call${T.followup + T.interested > 1 ? 's' : ''} done today</div>` : ''}
+      ${!LR && T.followup + T.interested ? `<div class="hsub">+ ${T.followup + T.interested} follow-up call${T.followup + T.interested > 1 ? 's' : ''} done today</div>` : ''}
 </div>
     <div style="white-space:nowrap"><button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div>
       <div class="qsteps">
@@ -725,7 +728,7 @@ function renderCards(){
         <button class="a2 yes ${side === 'yes' ? 'on' : ''}" onclick="pickSide('yes')"><span>📞</span>Answered</button>
       </div>
       ${optList}
-      ${g === 'send' && S.role === 'rep' && waLink(lead(S.open)) && (!needsCall(lead(S.open)) || (S.call && S.call.tapped)) ? `${OFFER_IMAGE ? `<div class="wasteps">
+      ${g === 'send' && S.role === 'rep' && !S.landlineRep && waLink(lead(S.open)) && (!needsCall(lead(S.open)) || (S.call && S.call.tapped)) ? `${OFFER_IMAGE ? `<div class="wasteps">
           <a class="btn wa wafull ${d.waStep >= 1 ? 'done' : ''}" target="_blank" href="${waLink(lead(S.open), GREETING_WA)}" onclick="S.draft.waStep=Math.max(S.draft.waStep||0,1);setTimeout(renderCards,300)">${d.waStep >= 1 ? '✓' : '①'} Say Salam on WhatsApp</a>
           <button class="btn wa wafull ${d.waStep >= 2 ? 'done' : ''}" ${d.waStep >= 1 ? '' : 'disabled'} onclick="shareOffer()">${d.waStep >= 2 ? '✓' : '②'} Send image + details</button>
           <div class="hint">${d.waStep >= 1 ? 'In the share list pick <b>WhatsApp</b> → this chat is at the top → Send. The image goes with the message under it.' : 'Send the Salam first, then come back here for step ②.'}</div></div>`
