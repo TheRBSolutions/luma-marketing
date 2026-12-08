@@ -279,6 +279,7 @@ const REP_PRICE = { 'ahmed': 15000, 'ahmed sis': 15000 };   // reps who quote a 
 const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
+const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
 const DAILY_TARGET = 20;          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
 const CALL_VIA_WHATSAPP = true;   // mobile numbers: Call opens WhatsApp (landlines always use a normal call)
 const REQUIRE_CALL_TAP = true;
@@ -575,7 +576,7 @@ function renderRep(){
       <div class="qsteps">
         <span class="qs ${cur === 'int' ? 'on' : ''} ${intDue ? '' : 'zero'}">⭐ Interested <b>${intDue}</b></span>
         <span class="qs ${cur === 'fu' ? 'on' : ''} ${fuDue ? '' : 'zero'}">🔁 Follow-ups <b>${fuDue}</b></span>
-        <span class="qs ${cur === 'new' ? 'on' : ''}">🆕 New <b>${newLeft}</b></span>
+        <span class="qs ${cur === 'new' ? 'on' : ''}">🆕 New${SHOW_LEADS_LEFT ? ` <b>${newLeft}</b>` : ''}</span>
       </div></header>
   <div id="syncbar"></div>
   <div class="wrap narrow compact">
