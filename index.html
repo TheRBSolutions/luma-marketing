@@ -324,7 +324,7 @@ function api(fn, ...args){
   });
   const netErr = () => { const e = new Error('No internet / server not reachable'); e.net = true; return e; };
   const ctl = window.AbortController ? new AbortController() : null;
-  const timer = ctl && setTimeout(() => ctl.abort(), 30000);
+  const timer = ctl && setTimeout(() => ctl.abort(), 90000);   // Apps Script can be slow when busy
   return fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args}), signal: ctl ? ctl.signal : undefined})
     .then(r => Promise.resolve().then(() => r.json()).catch(() => { throw netErr(); }), () => { throw netErr(); })
     .then(j => { if (!j.ok) throw fail(j.error); return j.data; })
