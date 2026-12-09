@@ -130,6 +130,9 @@ tr.click:hover td{background:#f7f9fc;cursor:pointer}
 .furem{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}.furem input[type=date]{width:auto}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
 .sgrid.sm{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+#updwall{position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.75);display:flex;align-items:center;justify-content:center;padding:20px}
+.updbox{background:#fff;border-radius:16px;padding:24px;max-width:380px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.3)}
+.updbox h3{margin:8px 0}.updbox p{color:#334155;line-height:1.5}.updbox.warn{border-top:6px solid #f59e0b}.updbox .big{width:100%;padding:14px;font-size:16px;margin-top:8px}
 .selbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 2px 10px}.selbar .muted{flex:1;min-width:140px}
 .scard{position:relative}.scard.picked{outline:3px solid #2563eb;outline-offset:-3px}
 .scheck{position:absolute;top:8px;left:8px;z-index:2;width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #2563eb;color:#2563eb;font-weight:700;display:flex;align-items:center;justify-content:center}
@@ -303,6 +306,8 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
+const APP_VERSION = '2026-12-09.4';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
 const CALL_VIA_WHATSAPP = true;   // mobile numbers: Call opens WhatsApp (landlines always use a normal call)
@@ -331,6 +336,40 @@ const statusOf = label => (S.responses.find(r => r.label === label) || {}).statu
 function fmtDate(d){ if(!d) return ''; const [y,m,dd]=d.split('-'); return new Date(+y,+m-1,+dd).toLocaleDateString('en-GB',{day:'numeric',month:'short'}); }
 function addDays(n){ const d=new Date(S.today+'T00:00:00'); d.setDate(d.getDate()+n); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 function waNum(p){ const d = phoneKey(p); return /^923\d{9}$/.test(d) ? d : ''; }
+// ---- new version: full-screen "tap to reload" ----
+function showUpdate(){
+  if ($('#updwall')) return;
+  const el = document.createElement('div'); el.id = 'updwall';
+  el.innerHTML = `<div class="updbox"><div style="font-size:42px">🔄</div><h3>New version of the app</h3>
+    <p>Tap below to load it. Your unsaved work is kept.</p><button class="btn primary big" onclick="hardReload()">Reload now</button></div>`;
+  document.body.appendChild(el);
+}
+function hardReload(){ location.replace(location.pathname + '?v=' + Date.now()); }
+async function checkVersion(){                 // is a newer index.html on the server?
+  if (IN_GAS || location.protocol === 'file:') return;
+  try { const t = await (await fetch(location.pathname + '?t=' + Date.now(), {cache: 'no-store'})).text();
+        const m = t.match(/const APP_VERSION = '([^']+)'/); if (m && m[1] > APP_VERSION) showUpdate(); } catch(e){}
+}
+setInterval(checkVersion, 10 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+setTimeout(checkVersion, 3000);
+// ---- rushing: N new-lead calls inside M minutes ----
+function noteFresh(){
+  if (S.landlineRep) return;
+  let a = []; try { a = JSON.parse(localStorage.getItem('freshTimes') || '[]'); } catch(e){}
+  const now = Date.now(); a = a.filter(t => now - t < RUSH_MINUTES * 60000); a.push(now);
+  try { localStorage.setItem('freshTimes', JSON.stringify(a)); } catch(e){}
+  const last = Number(localStorage.getItem('rushWarned') || 0);
+  if (a.length >= RUSH_CALLS && now - last > 10 * 60000) { try { localStorage.setItem('rushWarned', now); } catch(e){} S.rushN = a.length; return true; }
+}
+function showRush(n){
+  const el = document.createElement('div'); el.id = 'updwall';
+  el.innerHTML = `<div class="updbox warn"><div style="font-size:42px">⚠️</div><h3>Kindly don't rush</h3>
+    <p><b>${n} calls in ${RUSH_MINUTES} minutes.</b><br>Itni tez calls se <b>WhatsApp aapka number block</b> kar sakta hai.</p>
+    <p>Har client se aaram se baat karein — poori baat sunein, phir agli call. Admin ko bhi yeh dikh raha hai.</p>
+    <button class="btn primary big" onclick="this.closest('#updwall').remove()">OK, I'll slow down</button></div>`;
+  document.body.appendChild(el);
+}
 function toast(m, err){ const t=$('#toast'); t.textContent=m; t.className=err?'err':''; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none', err?4500:2200); }
 function busy(on){ $('#busy').style.display = on ? 'flex' : 'none'; }
 function store(k,v){ try{ v===null?localStorage.removeItem(k):localStorage.setItem(k,v); }catch(e){} }
@@ -341,6 +380,7 @@ function api(fn, ...args){
   const fail = msg => {
     msg = String(msg || 'Error').replace(/^Error:\s*/,'');
     if (msg.includes('SESSION_EXPIRED')) { toast('Session expired — please log in again', true); doLogout(true); }
+    if (msg.includes('APP_OUTDATED')) showUpdate();
     return new Error(msg);
   };
   if (IN_GAS) return new Promise((res, rej) => {
@@ -349,7 +389,7 @@ function api(fn, ...args){
   const netErr = () => { const e = new Error('No internet / server not reachable'); e.net = true; return e; };
   const ctl = window.AbortController ? new AbortController() : null;
   const timer = ctl && setTimeout(() => ctl.abort(), 90000);   // Apps Script can be slow when busy
-  return fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args}), signal: ctl ? ctl.signal : undefined})
+  return fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args, v: APP_VERSION}), signal: ctl ? ctl.signal : undefined})
     .then(r => Promise.resolve().then(() => r.json()).catch(() => { throw netErr(); }), () => { throw netErr(); })
     .then(j => { if (!j.ok) throw fail(j.error); return j.data; })
     .finally(() => timer && clearTimeout(timer));
@@ -1014,10 +1054,12 @@ async function repSave(l, d){
   S.myCalls = (S.myCalls || 0) + 1;
   S.myToday = S.myToday || {fresh: 0, followup: 0, interested: 0};
   S.myToday[kind]++;
+  const rush = noteFresh();
   resetRec(); S.open = null;
   const nxt = repQueue()[0];
   await showDone(res === 'ok', res === 'ok' ? (nxt ? 'Next: ' + nxt.name : 'All done for now') : 'No internet — it will upload automatically. Keep going.');
   renderRep(); window.scrollTo(0, 0);
+  if (rush) showRush(S.rushN);
 }
 /* returns 'ok' | 'queued' (network problem, kept for retry) | 'error' (server refused, shown to the rep) */
 async function sendItem(item){
