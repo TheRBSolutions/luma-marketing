@@ -130,6 +130,10 @@ tr.click:hover td{background:#f7f9fc;cursor:pointer}
 .furem{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;align-items:center}.furem input[type=date]{width:auto}
 .sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
 .sgrid.sm{grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.selbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 2px 10px}.selbar .muted{flex:1;min-width:140px}
+.scard{position:relative}.scard.picked{outline:3px solid #2563eb;outline-offset:-3px}
+.scheck{position:absolute;top:8px;left:8px;z-index:2;width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #2563eb;color:#2563eb;font-weight:700;display:flex;align-items:center;justify-content:center}
+.scard.picked .scheck{background:#2563eb;color:#fff}
 .scard{background:#fff;border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer;display:flex;flex-direction:column}
 .scard:hover{border-color:#2563eb}
 .simg{aspect-ratio:3/4;background:#f1f5f9;display:flex;align-items:center;justify-content:center;overflow:hidden}
@@ -1299,7 +1303,8 @@ function allShots(){
   return out.sort((a, b) => key(b).localeCompare(key(a)));
 }
 function shotCard(r, i, from){
-  return `<div class="scard" onclick="openShot('${from}', ${i})">
+  const sel = from === 'all' && S.shotSel;
+  return `<div class="scard ${sel && S.shotSel.has(r.id) ? 'picked' : ''}" onclick="${sel ? `togShot('${r.id}')` : `openShot('${from}', ${i})`}">${sel ? `<span class="scheck">${S.shotSel.has(r.id) ? '✓' : ''}</span>` : ''}
     <div class="simg" data-shot="${r.id}">${S.imgCache[r.id] ? `<img src="${S.imgCache[r.id]}">` : '<span class="sload">📸</span>'}</div>
     <div class="scap">${from === 'all' ? `<b>${esc(r.lname)}</b>` : ''}<span>${esc(r.result || '—')}</span><small>${esc(r.by)} · ${esc(r.at)}</small></div></div>`;
 }
@@ -1313,7 +1318,13 @@ function paneShots(){
     <select onchange="S.sf.rep=this.value;paneShots()"><option value="">All reps</option>${reps.map(r => `<option ${f.rep===r?'selected':''}>${esc(r)}</option>`).join('')}</select>
     <select onchange="S.sf.res=this.value;paneShots()">${[['','All results'],['send','Interested / follow-up'],['np','No answer'],['busy','Busy'],['nowa','Not on WhatsApp'],['neg','Negative']].map(([k,t]) => `<option value="${k}" ${(f.res||'')===k?'selected':''}>${t}</option>`).join('')}</select>
   </div>
-  <div class="muted" style="margin:6px 2px 10px">${list.length} screenshot${list.length === 1 ? '' : 's'} · tap one to enlarge</div>
+  <div class="selbar">
+    <span class="muted">${list.length} screenshot${list.length === 1 ? '' : 's'}${S.shotSel ? ` · <b>${S.shotSel.size} selected</b>` : ' · tap one to enlarge'}</span>
+    ${S.shotSel ? `<button class="btn sm" onclick="selAllShots()">${S.shotSel.size === list.length && list.length ? 'Clear' : 'Select all'}</button>
+      <button class="btn sm" id="bulkdel" style="color:#b91c1c" ${S.shotSel.size ? '' : 'disabled'} onclick="delShots(this)">🗑 Delete ${S.shotSel.size || ''}</button>
+      <button class="btn sm" onclick="S.shotSel=null;paneShots()">Cancel</button>`
+    : (list.length ? `<button class="btn sm" onclick="S.shotSel=new Set();paneShots()">☑ Select</button>` : '')}
+  </div>
   ${list.length ? `<div class="sgrid">${list.map((r, i) => shotCard(r, i, 'all')).join('')}</div>` : '<div class="box muted">No screenshots for this filter.</div>'}`;
   lazyShots();
 }
@@ -1345,17 +1356,57 @@ function renderLightbox(){
   queueShot(r.id);
   let el = $('#lightbox'); if (!el) { el = document.createElement('div'); el.id = 'lightbox'; document.body.appendChild(el); }
   el.innerHTML = `<div class="lb" onclick="if(event.target===this)closeLightbox()">
-    <div class="lbbar"><div><b>${esc(r.lname)}</b> · ${esc(r.result || '')}<br><small>${esc(r.by)} · ${esc(r.at)} · ${S._lbI + 1} of ${S._lbList.length}</small></div>
+    <div class="lbbar"><div><b>${esc(r.lname)}</b> · ${esc(r.result || '')}<br><small>${esc(r.by)} · ${esc(r.at)} · ${S._lbI + 1} of ${S._lbList.length}${S.role === 'admin' ? ' · <b>Space</b> = delete · ← → move' : ''}</small></div>
       <div style="white-space:nowrap">${S._lbFrom === 'all' ? `<button class="btn sm" onclick="closeLightbox();openLead('${r.lid}')">Open lead</button>` : ''}
+      ${S.role === 'admin' ? `<button class="btn sm" id="lbdel" style="color:#b91c1c" onclick="delShot(this)">🗑 Delete</button>` : ''}
       <button class="btn sm" onclick="closeLightbox()">✕</button></div></div>
     <div class="lbbody">${S._lbI > 0 ? `<button class="lbnav l" onclick="S._lbI--;renderLightbox()">‹</button>` : ''}
       <img id="lbimg" data-id="${r.id}" src="${S.imgCache[r.id] || ''}" alt="">${S.imgCache[r.id] ? '' : '<div class="sload big">Loading…</div>'}
       ${S._lbI < S._lbList.length - 1 ? `<button class="lbnav r" onclick="S._lbI++;renderLightbox()">›</button>` : ''}</div></div>`;
 }
+async function delShot(btn){
+  if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = 'Tap again to delete'; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = '🗑 Delete'; } }, 3000); return; }
+  const r = S._lbList[S._lbI]; btn.disabled = true; btn.textContent = 'Deleting…';
+  try {
+    replaceLead(await api('deleteProof', S.token, r.lid, r.id));
+    delete S.imgCache[r.id]; S._lbList.splice(S._lbI, 1);
+    if (S._lbFrom === 'all') S._shots = S._lbList;
+    if (S._lbI >= S._lbList.length) S._lbI = S._lbList.length - 1;
+    toast('Screenshot deleted');
+    if (S._lbFrom === 'all' && S.tab === 'shots') paneShots(); else if (S.open && $('#drawer').innerHTML) renderDrawer();
+    S._lbList.length ? renderLightbox() : closeLightbox();
+  } catch(e){ toast(e.message, true); btn.disabled = false; btn.textContent = '🗑 Delete'; }
+}
+function togShot(id){ S.shotSel.has(id) ? S.shotSel.delete(id) : S.shotSel.add(id); paneShots(); }
+function selAllShots(){ const l = S._shots || []; S.shotSel = S.shotSel.size === l.length ? new Set() : new Set(l.map(r => r.id)); paneShots(); }
+async function delShots(btn){
+  const n = S.shotSel.size; if (!n) return;
+  if (!btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = `Tap again: delete ${n}`; setTimeout(() => { if (btn.isConnected) { delete btn.dataset.sure; btn.textContent = `🗑 Delete ${n}`; } }, 3000); return; }
+  btn.disabled = true; btn.textContent = 'Deleting…';
+  const items = (S._shots || []).filter(r => S.shotSel.has(r.id)).map(r => [r.lid, r.id]);
+  try {
+    (await api('deleteProofs', S.token, items)).forEach(replaceLead);
+    items.forEach(([, id]) => delete S.imgCache[id]);
+    S.shotSel = null; toast(`${items.length} screenshot${items.length === 1 ? '' : 's'} deleted`); paneShots();
+  } catch(e){ toast(e.message, true); btn.disabled = false; btn.textContent = `🗑 Delete ${n}`; }
+}
+// Space / Delete key in the enlarged view: delete at once, jump to the next one (call runs in background)
+function delShotNow(){
+  const r = S._lbList && S._lbList[S._lbI]; if (!r) return;
+  S._lbList.splice(S._lbI, 1); if (S._lbFrom === 'all') S._shots = S._lbList;
+  if (S._lbI >= S._lbList.length) S._lbI = S._lbList.length - 1;
+  const l = lead(r.lid); if (l) l.proofs = (l.proofs || []).filter(p => p.id !== r.id);
+  delete S.imgCache[r.id];
+  S._lbList.length ? renderLightbox() : closeLightbox();
+  if (S._lbFrom === 'all' && S.tab === 'shots') { const sv = S._lbList, si = S._lbI; paneShots(); S._lbList = sv; S._shots = sv; S._lbI = si; }
+  toast('Deleted · ' + S._lbList.length + ' left');
+  api('deleteProof', S.token, r.lid, r.id).then(replaceLead).catch(e => toast('Delete failed: ' + e.message + ' — refresh', true));
+}
 function closeLightbox(){ const el = $('#lightbox'); if (el) el.remove(); }
 document.addEventListener('keydown', e => {
   if (!$('#lightbox')) return;
   if (e.key === 'Escape') closeLightbox();
+  if ((e.key === ' ' || e.key === 'Delete') && S.role === 'admin') { e.preventDefault(); if (!e.repeat) delShotNow(); return; }
   if (e.key === 'ArrowRight' && S._lbI < S._lbList.length - 1) { S._lbI++; renderLightbox(); }
   if (e.key === 'ArrowLeft' && S._lbI > 0) { S._lbI--; renderLightbox(); }
 });
