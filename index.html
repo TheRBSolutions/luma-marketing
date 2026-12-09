@@ -529,8 +529,12 @@ const needsCall = l => S.role === 'rep' && REQUIRE_CALL_TAP && !!(l && (waNum(l.
 
 function newDraft(l){ S.showFu = false; S._lastGroup = ''; S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0}; return {group:'', response:'', picked:'', note:'', followUp:l.followUp || '', rep:l.rep, status:l.status}; }
 
+// phone digits without country code / leading 0: 03464217100, +92 346 4217100, 923464217100 -> 3464217100
+const localDigits = v => { let d = digits(v); if (d.startsWith('0092')) d = d.slice(4); else if (d.startsWith('92')) d = d.slice(2); return d.replace(/^0+/, ''); };
 function matchQ(l, q){ q = q.trim().toLowerCase(); if (!q) return true;
-  return [l.name, l.phone, l.category, l.address, l.id].join(' ').toLowerCase().includes(q) || (digits(q) && digits(l.phone).includes(digits(q))); }
+  const qd = localDigits(q);
+  if (qd.length >= 5 && localDigits(l.phone).includes(qd)) return true;
+  return [l.name, l.phone, l.category, l.address, l.id, l.rep, l.updatedBy, l.passedFrom, l.notes].join(' ').toLowerCase().includes(q); }
 
 /* ===== Rep view: one lead at a time ===== */
 function repQueue(){
