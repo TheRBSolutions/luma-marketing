@@ -84,6 +84,8 @@ audio{width:100%;margin-top:8px}
 .rp{background:#fff;border:1px solid var(--line);border-radius:8px;padding:7px 9px;font-size:13px;line-height:1.4}
 .rp b{display:block;color:#1e3a5f;margin-bottom:2px}
 .vnote{margin:6px 0 0 18px;padding:0;font-size:13px;line-height:1.55}
+.fu1 details.script summary,.fu3 details.script summary{cursor:pointer;list-style:none}.fu1 details.script[open] summary,.fu3 details.script[open] summary{margin-bottom:6px}
+.past summary{cursor:pointer;font-weight:700;color:#475569;font-size:14px}.past[open] summary{margin-bottom:8px}.past .box{border:0;padding:0;margin:8px 0 0;box-shadow:none}
 .swbox{margin:4px 0 8px;padding:10px;border:1.5px solid #f59e0b;background:#fffbeb;border-radius:10px}.swbox b{display:block;font-size:13px;margin-bottom:6px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
 .kpi{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -441,8 +443,8 @@ const needsPicker = d => false;   // 'Who picked up' card removed
 const needsProof = d => S.role === 'rep' && !S.landlineRep && REQUIRE_PROOF && d.response === 'Send Details' && !!waLink(lead(S.open));
 /* Follow-up mode for Interested leads: 'd1' = Day-1 (seen / not seen), 'd3' = Day-3 (voice + note required) */
 const fuMode = l => (S.role === 'rep' && !S.landlineRep && l && l.status === 'Interested' && !(S.shownStatus && S.shownStatus[l.id] === 'New')) ? (Number(l.fuStage) >= 2 ? 'd3' : 'd1') : 'std';
-const D1 = {call: '1st follow-up - Reminder call', seen: '1st follow-up - Seen, message sent', notseen: '1st follow-up - Not seen, called'};
-const D3 = {done: '2nd follow-up - Note recorded'};
+const D1 = {call: '1st follow-up - Reminder call', nopick: '1st follow-up - Not picking', seen: '1st follow-up - Seen, message sent', notseen: '1st follow-up - Not seen, called'};
+const D3 = {done: '2nd follow-up - Note recorded', nopick: '2nd follow-up - Not picking'};
 const NOPICK = 'No Response - Not Picking';
 const NOWA = 'No Response - Not on WhatsApp';
 const WRONG = 'No Response - Wrong Number';
@@ -457,7 +459,9 @@ const PROOF_TEXT = {
 };
 // screenshot needed for every call result except Send Details (which has its own WhatsApp proof)
 const needsNpProof = d => { const l = lead(S.open); return S.role === 'rep' && !S.landlineRep && REQUIRE_NOPICK_PROOF && !!PROOF_TEXT[d.response] && !!l && !!l.phone; };
-const D1_PROOF = {[D1.call]: ['Screenshot of the call', 'WhatsApp chat or call log showing your reminder call.'],
+const D1_PROOF = {[D1.nopick]: ['Screenshot of the unanswered call', 'WhatsApp chat or call log showing your call.'],
+                  [D3.nopick]: ['Screenshot of the unanswered call', 'WhatsApp chat or call log showing your call.'],
+                  [D1.call]: ['Screenshot of the call', 'WhatsApp chat or call log showing your reminder call.'],
                   [D1.seen]: ['Screenshot of the follow-up message you sent', 'Send the message on WhatsApp, then screenshot the chat.'],
                   [D1.notseen]: ['Screenshot of the chat', 'WhatsApp chat showing your call and the message you sent.']};
 const needsD1Proof = d => S.role === 'rep' && !S.landlineRep && REQUIRE_NOPICK_PROOF && !!D1_PROOF[d.response];
@@ -472,13 +476,14 @@ const proofBox = (title, hint) => { const d = S.draft; return `<div class="proof
 function draftReady(d){
   const l = lead(S.open), mode = fuMode(l);
   if (mode === 'd1') {
-    if (d.response === D1.call) return (!needsCallAny(l) || !!(S.call && S.call.tapped)) && (!needsD1Proof(d) || !!d.proof);
+    if (d.response === D1.call || d.response === D1.nopick) return (!needsCallAny(l) || !!(S.call && S.call.tapped)) && (!needsD1Proof(d) || !!d.proof);
     if (needsD1Proof(d) && !d.proof) return false;
     if (d.response === D1.seen) return !!d.fuSent;
     if (d.response === D1.notseen) return (!needsCallAny(l) || !!(S.call && S.call.tapped)) && (!waNum(l.phone) || !!d.fuSent);
     return false;
   }
-  if (mode === 'd3') return !!d.response && hasNote(d);   // reps: voice recording; admin: voice or note
+  if (mode === 'd3' && d.response === D3.nopick) return (!needsCallAny(l) || !!(S.call && S.call.tapped)) && (!needsD1Proof(d) || !!d.proof);
+  if (mode === 'd3') return !!d.response && hasNote(d) && (!needsCallAny(l) || !!(S.call && S.call.tapped));   // final call: call + voice note
   return !!d.response && (!needsCall(l) || !!(S.call && S.call.tapped)) && (!needsProof(d) || !!d.proof) && (!needsNpProof(d) || !!d.proof)
     && (!noteRequired(d) || hasNote(d))
     && !(S.landlineRep && d.response === 'Negative - Already Using Software' && !String(d.software || '').trim());
@@ -487,8 +492,8 @@ function draftReady(d){
 const isNeg = d => /^Negative/.test(d.response || '');
 function noteRequired(d){ const l = lead(S.open); if (S.role !== 'rep') return false;
   if (S.landlineRep) return fuMode(l) === 'd3' || d.response === 'Negative - Other';     // Mushtaq: notes optional except these
-  return fuMode(l) === 'd3' || isNeg(d); }
-function showNote(d){ const l = lead(S.open); return S.role !== 'rep' || S.landlineRep || fuMode(l) === 'd3' || isNeg(d); }
+  return (fuMode(l) === 'd3' && d.response === D3.done) || isNeg(d); }
+function showNote(d){ const l = lead(S.open); return S.role !== 'rep' || S.landlineRep || (fuMode(l) === 'd3' && d.response === D3.done) || isNeg(d); }
 const hasNote = d => !!rec.blob || ((S.role !== 'rep' || S.landlineRep) && !!String(d.note || '').trim());   // normal reps: voice only; Mushtaq: voice or text
 function syncNoteBox(){
   const w = $('#notewrap'); if (!w) return;
@@ -503,8 +508,8 @@ const needsCallAny = l => REQUIRE_CALL_TAP && !!(l && waNum(l.phone));
 function refreshSave(){ syncNoteBox(); const b = $('#savebtn'); if (b && !b.classList.contains('saving')) { b.disabled = false; b.classList.toggle('notready', !draftReady(S.draft)); } }
 function whyNotReady(d){
   const l = lead(S.open), miss = [];
-  if (!d.response) miss.push('choose the call result');
-  if (needsCall(l) && !(S.call && S.call.tapped)) miss.push('tap the Call button');
+  if ((needsCall(l) || needsCallAny(l)) && !(S.call && S.call.tapped)) miss.push('tap the Call button');
+  if (!d.response) miss.push('choose what happened on the call');
   if ((needsProof(d) || needsNpProof(d) || needsD1Proof(d)) && !d.proof) miss.push('add the screenshot');
   if (noteRequired(d) && !hasNote(d)) miss.push(S.landlineRep ? 'write the note' : 'record the voice note');
   if (S.landlineRep && d.response === 'Negative - Already Using Software' && !String(d.software || '').trim()) miss.push('type which software');
@@ -527,7 +532,7 @@ const callInfo = id => { const c = S.call && S.call.id === id ? S.call : null;
 // Call-tap check only for mobile/WhatsApp numbers; landlines (PTCL) are not checked for now
 const needsCall = l => S.role === 'rep' && REQUIRE_CALL_TAP && !!(l && (waNum(l.phone) || (S.landlineRep && l.phone)));
 
-function newDraft(l){ S.showFu = false; S._lastGroup = ''; S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0}; return {group:'', response:'', picked:'', note:'', followUp:l.followUp || '', rep:l.rep, status:l.status}; }
+function newDraft(l){ S.showFu = false; S.showScript = false; S._lastGroup = ''; S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0}; return {group:'', response:'', picked:'', note:'', followUp:l.followUp || '', rep:l.rep, status:l.status}; }
 
 // phone digits without country code / leading 0: 03464217100, +92 346 4217100, 923464217100 -> 3464217100
 const localDigits = v => { let d = digits(v); if (d.startsWith('0092')) d = d.slice(4); else if (d.startsWith('92')) d = d.slice(2); return d.replace(/^0+/, ''); };
@@ -659,7 +664,8 @@ function leadBody(l){
       <div><label class="f" style="margin-top:0">Status</label><select class="in" onchange="S.draft.status=this.value">
         ${S.statuses.map(s => `<option ${s===d.status?'selected':''}>${s}</option>`).join('')}</select></div></div></div>` : ''}
     ${admin ? '<div id="cards"></div>' + noteHtml + attachHtml + proofHist
-            : proofHist + '<div id="cards" class="thumbzone"></div>' + noteHtml}`;
+            : '<div id="cards" class="thumbzone"></div>' + noteHtml +
+              (proofHist.trim() ? `<details class="box past"><summary>🕘 History & screenshots</summary>${proofHist}</details>` : '')}`;
 }
 
 function detailsText(){
@@ -701,7 +707,7 @@ function renderCallState(){
   if (!waNum(l.phone) && !S.landlineRep) { el.innerHTML = ''; return; }   // landline: no check (except for the landline rep)
   const c = S.call && S.call.id === l.id ? S.call : null;
   const viaWa = CALL_VIA_WHATSAPP && !!waNum(l.phone) && !S.landlineRep;
-  const mode = fuMode(l), callNeeded = mode === 'std' || (mode === 'd1' && S.draft && S.draft.response === D1.notseen);
+  const mode = fuMode(l), callNeeded = true;   // every step (new lead, reminder call, final call) needs the call
   if (!callNeeded && !(c && c.tapped)) { el.innerHTML = mode === 'std' ? '' : '<div class="cs">Follow-up call is optional here.</div>'; return; }
   el.innerHTML = !c || !c.tapped ? (REQUIRE_CALL_TAP ? `<div class="cs need">Tap <b>${viaWa ? 'WhatsApp Call' : 'Call'}</b> first${viaWa ? ' — WhatsApp opens, then tap the 📞 icon at the top' : ''} — then choose the result.</div>` : '')
     : `<div class="cs ok">✓ ${viaWa ? 'WhatsApp opened' : 'Dialer opened'} · ⏱ Time spent: ${fmtSecs(Math.round((c.awayMs || 0) / 1000))}</div>`;
@@ -773,21 +779,37 @@ function renderFollowCards(box, mode){
   if (mode === 'd1') {
     const fuMsg = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(FU_SEEN_WA)}` : "";
     const nsMsg = FU_NOTSEEN_WA.replace("{website}", WEBSITE_URL), nsLink = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(nsMsg)}` : "";
-    if (!d.response) { d.response = D1.call; d.followUp = addDays(SECOND_FU_DAYS); }
+    d.followUp = addDays(SECOND_FU_DAYS);
     const called = !needsCallAny(l) || !!(S.call && S.call.tapped);
     box.innerHTML = `
     <div class="box fu1"><h4>📅 1st follow-up · Reminder call</h4>
-      <div class="script"><b>📞 Call, say this, then hang up:</b><div class="msg">${esc(FU_CALL_SCRIPT.replace('{rep}', cap(S.name)))}</div>
-        ${called ? (needsD1Proof(d) ? proofBox(D1_PROOF[D1.call][0], D1_PROOF[D1.call][1]) : '') : '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>'}</div>
+      <details class="script" ${(!called || S.showScript) ? 'open' : ''} ontoggle="if (S.call && S.call.tapped) S.showScript = this.open"><summary><b>📞 Call script</b> <span class="hint">${called ? '(tap to show again)' : '(say this, then hang up)'}</span></summary>
+        <div class="msg">${esc(FU_CALL_SCRIPT.replace('{rep}', cap(S.name)))}</div></details>
+      ${!called ? '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>' : `
+      <b style="display:block;margin:10px 0 6px">After the call — what happened?</b>
+      <div class="pick">
+        <button class="${d.response === D1.call ? 'on' : ''}" onclick="pickD1x('call')">📞 Spoke to them</button>
+        <button class="${d.response === D1.nopick ? 'on' : ''}" onclick="pickD1x('nopick')">📵 Didn't pick up</button>
+      </div>
+      ${d.response === D1.call || d.response === D1.nopick ? (needsD1Proof(d) ? proofBox(D1_PROOF[d.response][0], D1_PROOF[d.response][1]) : '') : ''}`}
       <div class="furow">📅 Next: 2nd follow-up on <b>${fmtDate(addDays(SECOND_FU_DAYS))}</b></div>
     </div>`;
   } else {
-    if (!d.response) { d.response = D3.done; d.followUp = ''; }
+    d.followUp = '';
+    const called = !needsCallAny(l) || !!(S.call && S.call.tapped), np = d.response === D3.nopick;
     box.innerHTML = `
     <div class="box fu3"><h4>📅 2nd follow-up · Final call</h4>
-      <div class="script"><b>📞 Call and say:</b><div class="msg">${esc(FU3_OPEN.replace('{rep}', cap(S.name)))}</div>
+      <details class="script" ${(!called || S.showScript) ? 'open' : ''} ontoggle="if (S.call && S.call.tapped) S.showScript = this.open"><summary><b>📞 Call script</b> <span class="hint">${called ? '(tap to show again)' : '(read before / during the call)'}</span></summary><div class="msg">${esc(FU3_OPEN.replace('{rep}', cap(S.name)))}</div>
         <div class="replies">${FU3_REPLIES.map(([q, a]) => `<div class="rp"><b>${esc(q)}</b><span>${esc(a)}</span></div>`).join('')}</div>
-        <div class="hint" style="margin-top:6px">End with: <b>"Shukriya, Allah Hafiz!"</b></div></div>
+        <div class="hint" style="margin-top:6px">End with: <b>"Shukriya, Allah Hafiz!"</b></div></details>
+      <b style="display:block;margin:10px 0 6px">After the call — what happened?</b>
+      <div class="pick">
+        <button class="${d.response === D3.done ? 'on' : ''}" onclick="pickD3('done')">📞 Spoke to them</button>
+        <button class="${np ? 'on' : ''}" onclick="pickD3('nopick')">📵 Didn't pick up</button>
+      </div>
+      ${!d.response ? '' : np ? `<div class="furow"><span>📵 Lead goes to <b>Mushtaq</b> for a normal SIM call — no voice note needed.</span></div>
+        ${called ? (needsD1Proof(d) ? proofBox('Screenshot of the unanswered call', 'WhatsApp chat or call log showing your call.') : '') : '<div class="cs need">Tap <b>WhatsApp Call</b> at the top first.</div>'}`
+      : `
       <div class="script" style="margin-top:8px"><b>🎙 Voice note mein batayein (20 sec):</b>
         <ol class="vnote"><li>Kis se baat hui — owner ya staff (naam)</li><li>Demo dekha? haan / nahi</li><li>Interest: 🔥 hot · 🙂 warm · ❄️ cold</li><li>Objection: price / pehle se software / time nahi</li><li>Next step: e.g. "trial kal 4 baje", "Monday call"</li></ol></div>
       <div class="hint" style="margin:8px 0">${S.role === 'rep' ? 'Call ke baad neeche <b>● Record feedback</b> se voice note record karein.' : 'Talk to the client, then record a <b>voice note</b> or write a <b>note</b>.'}</div>
@@ -795,10 +817,13 @@ function renderFollowCards(box, mode){
         <span class="${rec.blob?'ok':''}">${rec.blob?'✓':'○'} Voice note</span>
         ${S.role === 'rep' ? '' : `<span>or</span><span class="${d.note.trim()?'ok':''}">${d.note.trim()?'✓':'○'} Note</span>`}
       </div>
+`}
     </div>`;
   }
   refreshSave();
 }
+function pickD3(k){ const d = S.draft; if (d.response !== D3[k]) d.proof = ''; d.response = D3[k]; renderCards(); syncNoteBox(); }
+function pickD1x(k){ const d = S.draft; if (d.response !== D1[k]) d.proof = ''; d.response = D1[k]; renderCards(); }
 function pickD1(k){ const d = S.draft; if (d.response !== D1[k]) d.proof = ''; d.response = D1[k]; d.fuSent = false; d.followUp = addDays(SECOND_FU_DAYS); renderCards(); }
 function pickProof(inp){
   const f = inp.files && inp.files[0]; inp.value = '';
@@ -887,13 +912,14 @@ async function saveLead(next){
   if (d.response && needsProof(d) && !d.proof) return toast('Add a screenshot of the sent WhatsApp message first', true);
   const adminChange = admin && (d.rep !== l.rep || d.status !== l.status);
   const fuChange = d.followUp !== (l.followUp || '');
-  if (!admin && !d.response) return toast('Select the call result first', true);
+  if (!admin && !d.response) return toast(whyNotReady(d), true);
   if (admin && !d.response && !d.note.trim() && !rec.blob && !adminChange && !fuChange) return toast('Nothing to save', true);
 
   if (!admin) {
     const mode = fuMode(l);
-    if (mode === 'd3' && !draftReady(d)) return toast('2nd follow-up: record a voice note first', true);
-    if (mode === 'd1' && d.response === D1.call && !draftReady(d)) return toast(needsCallAny(l) && !(S.call && S.call.tapped) ? 'Tap WhatsApp Call first' : 'Add the call screenshot first', true);
+    if (mode === 'd3' && !draftReady(d)) return toast(needsCallAny(l) && !(S.call && S.call.tapped) ? 'Tap WhatsApp Call first' : !d.response ? 'Choose: Spoke to them or Didn\'t pick up' : d.response === D3.nopick ? 'Add the call screenshot first' : '2nd follow-up: record a voice note first', true);
+    if (mode === 'd1' && !d.response) return toast(needsCallAny(l) && !(S.call && S.call.tapped) ? 'Tap WhatsApp Call first' : 'Choose: Spoke to them or Didn\'t pick up', true);
+    if (mode === 'd1' && (d.response === D1.call || d.response === D1.nopick) && !draftReady(d)) return toast(needsCallAny(l) && !(S.call && S.call.tapped) ? 'Tap WhatsApp Call first' : 'Add the call screenshot first', true);
     if (mode === 'd1' && !draftReady(d)) return toast(!d.response ? 'Choose Seen or Not seen' : (d.response === D1.seen && !d.fuSent) ? 'Tap "Send follow-up on WhatsApp" first' : (d.response === D1.notseen && needsCallAny(l) && !(S.call && S.call.tapped)) ? 'Tap WhatsApp Call first' : 'Add the screenshot first', true);
     if (mode === 'std' && needsCall(l) && !(S.call && S.call.tapped)) return toast('Tap Call first', true);
     if (mode === 'std' && needsNpProof(d) && !d.proof) return toast('Add the call screenshot first', true);
@@ -929,9 +955,9 @@ async function saveLead(next){
 
 /* ===== Rep save: saving… → saved ✓ (or queued offline) → next lead ===== */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const STATUS_OF = {'1st follow-up - Reminder call':'Interested','No Response - Wrong Number':'Dead','Negative - Too Expensive':'Lost','Negative - Other':'Lost','No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','No Response - Not on WhatsApp':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
+const STATUS_OF = {'1st follow-up - Not picking':'Interested','2nd follow-up - Not picking':'Interested','1st follow-up - Reminder call':'Interested','No Response - Wrong Number':'Dead','Negative - Too Expensive':'Lost','Negative - Other':'Lost','No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','No Response - Not on WhatsApp':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
   'Day1 - Seen, follow-up sent':'Interested','Day1 - Not seen, called':'Interested','Day3 - Note recorded':'Interested','Day3 - Still interested':'Interested','Day3 - Not interested':'Lost','1st follow-up - Seen, message sent':'Interested','1st follow-up - Not seen, called':'Interested','2nd follow-up - Note recorded':'Interested'};
-const STAGE_OF = {'1st follow-up - Reminder call':2,'Send Details':1,'Day1 - Seen, follow-up sent':2,'Day1 - Not seen, called':2,'Day3 - Note recorded':3,'Day3 - Still interested':3,'Day3 - Not interested':3,'1st follow-up - Seen, message sent':2,'1st follow-up - Not seen, called':2,'2nd follow-up - Note recorded':3};
+const STAGE_OF = {'1st follow-up - Not picking':2,'1st follow-up - Reminder call':2,'Send Details':1,'Day1 - Seen, follow-up sent':2,'Day1 - Not seen, called':2,'Day3 - Note recorded':3,'Day3 - Still interested':3,'Day3 - Not interested':3,'1st follow-up - Seen, message sent':2,'1st follow-up - Not seen, called':2,'2nd follow-up - Note recorded':3};
 let QUEUE = loadQueue(), flushing = false;
 function loadQueue(){ try { return JSON.parse(localStorage.getItem('ld_queue') || '[]'); } catch(e){ return []; } }
 function saveQueue(){
@@ -958,7 +984,7 @@ function applyLocal(l, d){            // what the server will do, so the queue m
   if (to) l.status = (to === 'Follow-up' && l.status === 'Interested') ? 'Interested' : to;
   l.response = d.response; l.attempts++; l.followUp = d.followUp || '';
   if (STAGE_OF[d.response]) l.fuStage = STAGE_OF[d.response];
-  if (goesToLandline(d) && !S.landlineRep) { l.rep = '→ landline team'; l.passedFrom = (d.response === NOWA ? 'Not on WhatsApp · ' : 'Not picking · ') + S.name; }
+  if ((goesToLandline(d) || d.response === D3.nopick) && !S.landlineRep) { l.rep = '→ landline team'; l.passedFrom = (d.response === NOWA ? 'Not on WhatsApp · ' : 'Not picking · ') + S.name; }
   else if (d.response === BUSY && !S.landlineRep && prevResp === BUSY && prevDay && prevDay < S.today) { l.rep = '→ landline team'; l.passedFrom = 'Busy 2 days · ' + S.name; }
 }
 async function repSave(l, d){
