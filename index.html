@@ -1176,10 +1176,12 @@ function paneFU(){ paneHome(); }
 function fuHTML(){
   const t = S.today, plus = n => { const d = new Date(t + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const show = S.fuShow || 'open';
-  const F = S.fuF || (S.fuF = {rep: '', only: ''});
+  const F = S.fuF || (S.fuF = {rep: '', only: 'voice'});
+  const hasVoice = l => !!(l.recordings && l.recordings.length);
   const L = S.leads.filter(l => (l.adminReminder || l.status === 'Interested') &&
     (!F.rep || repKey(l.rep) === repKey(F.rep)) && (F.only !== 'close' || (l.status === 'Interested' && Number(l.fuStage) >= 3)) &&
-    (F.only !== 'rem' || l.adminReminder));
+    (F.only !== 'rem' || l.adminReminder) && (F.only !== 'voice' || hasVoice(l) || l.adminReminder));
+  const hiddenNoVoice = F.only === 'voice' ? S.leads.filter(l => l.status === 'Interested' && !l.adminReminder && !hasVoice(l) && (!F.rep || repKey(l.rep) === repKey(F.rep))).length : 0;
   const fuReps = [...new Set(S.leads.filter(l => l.adminReminder || l.status === 'Interested').map(l => l.rep).filter(Boolean))].sort();
   const when = l => l.adminReminder || '';
   const groups = [
@@ -1213,8 +1215,8 @@ function fuHTML(){
   };
   return `<div class="filters" style="margin-top:4px">
       <select onchange="S.fuF.rep=this.value;paneHome()"><option value="">All reps</option>${fuReps.map(r => `<option ${F.rep===r?'selected':''}>${esc(r)}</option>`).join('')}</select>
-      <select onchange="S.fuF.only=this.value;paneHome()">${[['','All interested + reminders'],['close','Follow-ups done — close it'],['rem','Only my reminders']].map(([k,v]) => `<option value="${k}" ${F.only===k?'selected':''}>${v}</option>`).join('')}</select></div>
-    <div class="muted" style="margin:6px 2px 4px">Your reminder does not change the rep's follow-up.</div>
+      <select onchange="S.fuF.only=this.value;paneHome()">${[['voice','🎙 With voice note (+ my reminders)'],['','All interested + reminders'],['close','Follow-ups done — close it'],['rem','Only my reminders']].map(([k,v]) => `<option value="${k}" ${F.only===k?'selected':''}>${v}</option>`).join('')}</select></div>
+    <div class="muted" style="margin:6px 2px 4px">Your reminder does not change the rep's follow-up.${hiddenNoVoice ? ` · <b>${hiddenNoVoice}</b> interested without a voice note hidden — <a href="#" onclick="S.fuF.only='';paneHome();return false">show all</a>` : ''}</div>
     ${groups.map(([title, f]) => { const g = L.filter(f).sort((a, b) => when(a).localeCompare(when(b)) || a.name.localeCompare(b.name));
       return g.length ? `<h3 class="fug">${title} <span class="muted">(${g.length})</span></h3>${g.map(card).join('')}` : ''; }).join('') || '<div class="box muted">Nothing here for this filter.</div>'}`;
 }
