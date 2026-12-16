@@ -306,7 +306,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-16.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-16.7';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -376,6 +376,36 @@ function store(k,v){ try{ v===null?localStorage.removeItem(k):localStorage.setIt
 function getStore(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 
 const IN_GAS = !!(window.google && google.script && google.script.run);
+
+// ---- Admin: final offer + demo login on WhatsApp ----
+const DEMO_URL = 'https://demo.therbsolutions.com/app';
+function demoLogin(change) {
+  let u = '', p = '';
+  try { u = localStorage.getItem('demoUser') || ''; p = localStorage.getItem('demoPass') || ''; } catch (e) {}
+  if (change || !u || !p) {
+    u = (prompt('Demo username (saved on this computer):', u) || '').trim(); if (!u) return null;
+    p = (prompt('Demo password:', p) || '').trim(); if (!p) return null;
+    try { localStorage.setItem('demoUser', u); localStorage.setItem('demoPass', p); } catch (e) {}
+  }
+  return { u: u, p: p };
+}
+function finalOfferText(u, p) {
+  return 'Salam! Main Rameez Butt.\n\n' +
+    '1. Luma ERP software mein aap apna full business easily manage kar sakte hain.\n' +
+    '2. Saath mein free online store bhi bana kar dein geh.\n' +
+    '3. Aur WhatsApp ke saath bhi hamara software link ho sakta hai.\n\n' +
+    '🎁 1 week FREE trial hai, aur is mahine sirf 2,500 Rs. Yeh promotion discount sirf agle 24 ghante ke liye hai.\n\n' +
+    '👉 Aap abhi khud hamara software test kar lein:\n' + DEMO_URL + '\nUsername: ' + u + '\nPassword: ' + p + '\n\n' +
+    'Koi sawal ho to isi number par message kar dein.\n' +
+    'Make your Business Easy & Modern ✨';
+}
+function finalOffer(id) {
+  const l = lead(id); if (!l) return;
+  const wa = waNum(l.phone); if (!wa) { alert('No WhatsApp number for this lead'); return; }
+  const d = demoLogin(false); if (!d) return;
+  window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(finalOfferText(d.u, d.p)), '_blank');
+}
+
 
 // First-call script for the SIM-call (landline) reps, shown under the Call button
 const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
@@ -1260,7 +1290,7 @@ function fuHTML(){
     return `<div class="fucard" id="fu_${l.id}">
       <div class="fuhead"><div><b class="click" onclick="openLead('${l.id}')">${esc(l.name)}</b> ${badge(l.status)}
         <div class="hint">${esc(l.phone)} · ${esc(l.rep || '—')} · ${esc(stage)}</div></div>
-        <div style="white-space:nowrap">${wa ? `<a class="btn sm wa" target="_blank" href="https://wa.me/${wa}">WhatsApp</a>` : ''}<a class="btn sm" href="tel:${digits(l.phone)}">Call</a></div></div>
+        <div style="white-space:nowrap">${wa ? `<a class="btn sm wa" target="_blank" href="https://wa.me/${wa}">WhatsApp</a> <button class="btn sm primary" onclick="finalOffer('${l.id}')">📨 Final offer</button><button class="btn sm" title="Change demo username/password" onclick="demoLogin(true)">🔑</button> ` : ''}<a class="btn sm" href="tel:${digits(l.phone)}">Call</a></div></div>
       ${lastLine(l) ? `<div class="fulast">${esc(lastLine(l))}</div>` : ''}
       ${l.adminNote ? `<div class="funote">📝 ${esc(l.adminNote)}</div>` : ''}
       ${l.recordings && l.recordings.length ? `<div class="furem"><button class="btn sm" onclick="fuVoice('${l.id}','${l.recordings[l.recordings.length - 1].id}', this)">▶ Rep's voice note (${esc(l.recordings[l.recordings.length - 1].by || '')} · ${esc(l.recordings[l.recordings.length - 1].at || '')})</button><span id="fuv_${l.id}"></span></div>` : ''}
