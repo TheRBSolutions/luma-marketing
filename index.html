@@ -376,6 +376,26 @@ function store(k,v){ try{ v===null?localStorage.removeItem(k):localStorage.setIt
 function getStore(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 
 const IN_GAS = !!(window.google && google.script && google.script.run);
+
+// First-call script for the SIM-call (landline) reps, shown under the Call button
+const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
+<p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
+<p class="hint">Kisi ka naam mat poochein, seedha agla step.</p>
+<p><b>2. Software batayein</b></p><div class="msg"><b>Luma ERP</b> hamara software hai, jis mein aap apna <b>saara business easily manage</b> kar sakte hain. Saath mein <b>free online store</b> bhi bana sakte hain, aur <b>WhatsApp ke saath</b> bhi hamara software link ho sakta hai.</div>
+<p><b>3. Offer</b></p><div class="msg"><b>1 week FREE trial</b> hai, aur is mahine <b>sirf 2,500 Rs</b>. Yeh promotion discount sirf <b>agle 24 ghante</b> ke liye hai.</div>
+<p><b>4. Close</b></p><div class="msg"><b>Demo aur trial link send kar doon?</b></div>
+<p class="hint">Haan kahein to: app mein <b>Interested</b> chunein, <b>Save</b> dabayein, phir green button se WhatsApp message bhejein.</p>
+<p style="margin-top:10px"><b>Agar yeh kahein to</b></p>
+<table style="width:100%;border-collapse:collapse;font-size:13px">
+<tr><th style="text-align:left;padding:4px;border-bottom:1px solid var(--line)">Customer kehta hai</th><th style="text-align:left;padding:4px;border-bottom:1px solid var(--line)">Rep ka jawab</th></tr>
+<tr><td style="padding:4px;vertical-align:top">"Kaun? Kahan se?"</td><td style="padding:4px">The RBs Solutions, Lahore se. Hamara Luma ERP software hai business manage karne ke liye. Demo aur trial link bhej doon?</td></tr>
+<tr><td style="padding:4px;vertical-align:top">"Busy hoon"</td><td style="padding:4px">Bilkul, bas WhatsApp par demo aur trial link bhej deta hoon, jab time mile dekh lijiye ga. Isi number par bhej doon?</td></tr>
+<tr><td style="padding:4px;vertical-align:top">"Main owner nahi"</td><td style="padding:4px">Koi baat nahi. Owner sahab ka WhatsApp number de dein? Ya isi number par demo bhej doon, aap unhein dikha dein.</td></tr>
+<tr><td style="padding:4px;vertical-align:top">"Kitne paise?"</td><td style="padding:4px">Is mahine sirf 2,500 Rs (yeh discount sirf agle 24 ghante ke liye), phir 5,000 Rs mahana. Online store free, aur 1 week free trial. Demo dekh lein, phir faisla karein.</td></tr>
+<tr><td style="padding:4px;vertical-align:top">"Pehle se khata / software hai"</td><td style="padding:4px">Acha hai! Demo dekh lein, agar farq lage to free trial kar lein. Na lage to koi baat nahi.</td></tr>
+<tr><td style="padding:4px;vertical-align:top">"Zarurat nahi"</td><td style="padding:4px">Koi baat nahi, shukriya! Kabhi zarurat ho to isi number par WhatsApp kar dein. Allah Hafiz.</td></tr>
+</table></details>`;
+
 function api(fn, ...args){
   const fail = msg => {
     msg = String(msg || 'Error').replace(/^Error:\s*/,'');
@@ -699,6 +719,7 @@ function leadBody(l){
         ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://wa.me/${wa}?text=${msg}">WhatsApp</a>` : ''}
       </div>
       <div id="callstate"></div>
+      ${S.role === 'rep' && S.landlineRep && l.status !== 'Interested' ? LR_SCRIPT : ''}
       ${l.passedFrom ? `<div class="passed">${/^Handed over/.test(l.passedFrom)?'🤝 '+esc(l.passedFrom.replace(/^Handed over · /,'Handed over from ')):'📵 '+esc(l.passedFrom.replace(/^Not picking · /, 'Not picked — from '))}</div>` : ''}
       ${admin ? `${l.address ? `<div class="kv"><b>Address</b>${esc(l.address)}</div>` : ''}
         ${l.rating!=='' ? `<div class="kv"><b>Google</b>★ ${l.rating} · ${l.reviews} reviews</div>` : ''}
