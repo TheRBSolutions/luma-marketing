@@ -306,7 +306,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-16.12';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-16.13';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -757,7 +757,10 @@ function leadBody(l){
       </div>
       <div id="callstate"></div>
       ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
-      ${l.response === 'Final offer sent' && S.role === 'rep' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46">📨 <b>Final offer sent by Admin</b> (offer + demo login on WhatsApp). <b>Call now:</b> did they get it? Help them log in and try the software.</div>` : ''}
+      ${l.response === 'Final offer sent' && S.role === 'rep' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46"><div style="font-size:1.15em;font-weight:700">📞 FINAL CALL: call this one first</div>
+        Admin ne WhatsApp par final offer + demo login bhej diya hai.<br>
+        <b>Kahein:</b> "Assalam o Alaikum, Rameez sahab ki taraf se aap ko WhatsApp par Luma ERP ka offer aur demo login bheja hai. Kya aap ko mil gaya? 1 hafta FREE trial hai aur is mahine sirf 2,500 Rs, yeh discount sirf 24 ghante ke liye hai. Main abhi aap ko login karwa doon?"<br>
+        <b>Phir result save karein:</b> haan → Interested + note, nahi → reason likhein, nahi utha → Not picking.</div>` : ''}
       ${l.passedFrom ? `<div class="passed">${/^Handed over/.test(l.passedFrom)?'🤝 '+esc(l.passedFrom.replace(/^Handed over · /,'Handed over from ')):'📵 '+esc(l.passedFrom.replace(/^Not picking · /, 'Not picked — from '))}</div>` : ''}
       ${admin ? `${l.address ? `<div class="kv"><b>Address</b>${esc(l.address)}</div>` : ''}
         ${l.rating!=='' ? `<div class="kv"><b>Google</b>★ ${l.rating} · ${l.reviews} reviews</div>` : ''}
