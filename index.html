@@ -306,7 +306,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-16.11';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-16.12';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -403,7 +403,7 @@ async function finalOffer(id) {
   const l = lead(id); if (!l) return;
   const wa = waNum(l.phone); if (!wa) { alert('No WhatsApp number for this lead'); return; }
   const d = demoLogin(false); if (!d) return;
-  window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(finalOfferText(d.u, d.p)), '_blank');
+  window.open('https://api.whatsapp.com/send?phone=' + wa + '&text=' + encodeURIComponent(finalOfferText(d.u, d.p)), '_blank');
   // record it on the lead: Last result "Final offer sent" + a line in the history
   try {
     replaceLead(await api('saveUpdate', S.token, id, { response: 'Final offer sent', note: 'demo login: ' + d.u, followUp: S.today, opId: uid() }));
@@ -753,7 +753,7 @@ function leadBody(l){
           ${wa && CALL_VIA_WHATSAPP && !S.landlineRep
             ? `<a class="btn callbtn" target="_blank" href="https://wa.me/${wa}" onclick="onCallTap('${l.id}')">📞 WhatsApp Call</a>`
             : `<a class="btn callbtn sim" ${IN_GAS?'target="_blank"':''} href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="onCallTap('${l.id}')">📞 Call</a>`}` : `<span class="hint">No phone number</span>`}
-        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://wa.me/${wa}?text=${msg}">WhatsApp</a>` : ''}
+        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}">WhatsApp</a>` : ''}
       </div>
       <div id="callstate"></div>
       ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
@@ -803,11 +803,11 @@ async function shareOffer(){
   d.waOpened = true; d.waStep = 2; renderCards();
 }
 function waLink(l, textOverride){
-  if (textOverride !== undefined) { const wa = waNum(l.phone); return wa ? `https://wa.me/${wa}` + (textOverride ? `?text=${encodeURIComponent(textOverride)}` : '') : ''; }
+  if (textOverride !== undefined) { const wa = waNum(l.phone); return wa ? (textOverride ? `https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(textOverride)}` : `https://wa.me/${wa}`) : ''; }
   const wa = waNum(l.phone); if (!wa) return '';
   const msg = encodeURIComponent(S.role === 'admin' ? ADMIN_WA_TEMPLATE.replace('{business}', l.name)
     : (REP_WA_TEMPLATES[repKey(S.name)] || WA_TEMPLATE).replace('{rep}', cap(S.name)).replace('{business}', l.name).replace('{website}', WEBSITE_URL));
-  return `https://wa.me/${wa}?text=${msg}`;
+  return `https://api.whatsapp.com/send?phone=${wa}&text=${msg}`;
 }
 const fmtSecs = n => { n = Math.max(0, Math.round(n || 0)); return n < 60 ? n + 's' : Math.floor(n / 60) + 'm ' + String(n % 60).padStart(2, '0') + 's'; };
 function renderCallState(){
@@ -886,8 +886,8 @@ function renderCards(){
 function renderFollowCards(box, mode){
   const d = S.draft, l = lead(S.open), wa = waNum(l.phone);
   if (mode === 'd1') {
-    const fuMsg = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(FU_SEEN_WA)}` : "";
-    const nsMsg = FU_NOTSEEN_WA.replace("{website}", WEBSITE_URL), nsLink = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(nsMsg)}` : "";
+    const fuMsg = wa ? `https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(FU_SEEN_WA)}` : "";
+    const nsMsg = FU_NOTSEEN_WA.replace("{website}", WEBSITE_URL), nsLink = wa ? `https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(nsMsg)}` : "";
     d.followUp = addDays(SECOND_FU_DAYS);
     const called = !needsCallAny(l) || !!(S.call && S.call.tapped);
     box.innerHTML = `
