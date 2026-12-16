@@ -306,7 +306,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-16.7';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-16.10';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -399,11 +399,18 @@ function finalOfferText(u, p) {
     'Koi sawal ho to isi number par message kar dein.\n' +
     'Make your Business Easy & Modern ✨';
 }
-function finalOffer(id) {
+async function finalOffer(id) {
   const l = lead(id); if (!l) return;
   const wa = waNum(l.phone); if (!wa) { alert('No WhatsApp number for this lead'); return; }
   const d = demoLogin(false); if (!d) return;
   window.open('https://wa.me/' + wa + '?text=' + encodeURIComponent(finalOfferText(d.u, d.p)), '_blank');
+  // record it on the lead: Last result "Final offer sent" + a line in the history
+  try {
+    replaceLead(await api('saveUpdate', S.token, id, { response: 'Final offer sent', note: 'demo login: ' + d.u, followUp: S.today, opId: uid() }));
+    toast('Final offer recorded');
+    if (typeof paneHome === 'function' && S.tab === 'home') paneHome();
+    if (S.open && $('#drawer') && $('#drawer').innerHTML) renderDrawer();
+  } catch (e) { toast('WhatsApp opened, but could not record it: ' + e.message, true); }
 }
 
 
@@ -641,7 +648,8 @@ function matchQ(l, q){ q = q.trim().toLowerCase(); if (!q) return true;
 function repQueue(){
   const mine = l => !l.rep || repKey(l.rep) === repKey(S.name);
   const due = S.leads.filter(l => mine(l) && isDue(l))
-    .sort((a,b) => (b.status === 'Interested') - (a.status === 'Interested') || a.followUp.localeCompare(b.followUp));   // interested first, then other follow-ups
+    .sort((a,b) => (b.response === 'Final offer sent') - (a.response === 'Final offer sent')   // final offer sent by Admin: call these first
+      || (b.status === 'Interested') - (a.status === 'Interested') || a.followUp.localeCompare(b.followUp));   // then interested, then other follow-ups
   const fresh = S.leads.filter(l => mine(l) && l.status === 'New' && !isDue(l)).sort((a,b) => b.reviews - a.reviews);
   const q = due.concat(fresh);
   return q;
@@ -749,6 +757,7 @@ function leadBody(l){
       </div>
       <div id="callstate"></div>
       ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
+      ${l.response === 'Final offer sent' && S.role === 'rep' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46">📨 <b>Final offer sent by Admin</b> (offer + demo login on WhatsApp). <b>Call now:</b> did they get it? Help them log in and try the software.</div>` : ''}
       ${l.passedFrom ? `<div class="passed">${/^Handed over/.test(l.passedFrom)?'🤝 '+esc(l.passedFrom.replace(/^Handed over · /,'Handed over from ')):'📵 '+esc(l.passedFrom.replace(/^Not picking · /, 'Not picked — from '))}</div>` : ''}
       ${admin ? `${l.address ? `<div class="kv"><b>Address</b>${esc(l.address)}</div>` : ''}
         ${l.rating!=='' ? `<div class="kv"><b>Google</b>★ ${l.rating} · ${l.reviews} reviews</div>` : ''}
@@ -760,7 +769,8 @@ function leadBody(l){
       <div><label class="f" style="margin-top:0">Assigned to</label><select class="in" onchange="S.draft.rep=this.value">
         <option value="">— Unassigned —</option>${S.reps.map(r => `<option ${r.name===d.rep?'selected':''}>${esc(r.name)}</option>`).join('')}</select></div>
       <div><label class="f" style="margin-top:0">Status</label><select class="in" onchange="S.draft.status=this.value">
-        ${S.statuses.map(s => `<option ${s===d.status?'selected':''}>${s}</option>`).join('')}</select></div></div></div>` : ''}
+        ${S.statuses.map(s => `<option ${s===d.status?'selected':''}>${s}</option>`).join('')}</select></div></div>
+      ${waNum(l.phone) ? `<div style="margin-top:10px"><button class="btn primary" onclick="finalOffer('${l.id}')">📨 Send final offer + demo login</button> <button class="btn" title="Change demo username/password" onclick="demoLogin(true)">🔑</button>${l.response === 'Final offer sent' ? ' <span class="hint">✓ already sent</span>' : ''}</div>` : ''}</div>` : ''}
     ${admin ? '<div id="cards"></div>' + noteHtml + attachHtml + proofHist
             : '<div id="cards" class="thumbzone"></div>' + noteHtml +
               (proofHist.trim() ? `<details class="box past"><summary>🕘 History & screenshots</summary>${proofHist}</details>` : '')}`;
@@ -1269,27 +1279,28 @@ function fuHTML(){
   const t = S.today, plus = n => { const d = new Date(t + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const show = S.fuShow || 'open';
   const F = S.fuF || (S.fuF = {rep: '', only: 'voice'});
-  const hasVoice = l => !!(l.recordings && l.recordings.length);
+  const simRep = l => /^(khan|mushtaq)$/i.test(String(l.rep || '').trim());   // SIM-call reps write notes, no voice notes
+  const hasVoice = l => !!(l.recordings && l.recordings.length) || simRep(l);
   const L = S.leads.filter(l => (l.adminReminder || l.status === 'Interested') &&
     (!F.rep || repKey(l.rep) === repKey(F.rep)) && (F.only !== 'close' || (l.status === 'Interested' && Number(l.fuStage) >= 3)) &&
     (F.only !== 'rem' || l.adminReminder) && (F.only !== 'voice' || hasVoice(l) || l.adminReminder));
   const hiddenNoVoice = F.only === 'voice' ? S.leads.filter(l => l.status === 'Interested' && !l.adminReminder && !hasVoice(l) && (!F.rep || repKey(l.rep) === repKey(F.rep))).length : 0;
   const fuReps = [...new Set(S.leads.filter(l => l.adminReminder || l.status === 'Interested').map(l => l.rep).filter(Boolean))].sort();
-  const when = l => l.adminReminder || '';
+  const when = l => l.adminReminder || (l.status === 'Interested' ? l.followUp || '' : '');   // my reminder, else the rep's follow-up date
   const groups = [
     ['🔴 Overdue', l => when(l) && when(l) < t],
     ['📅 Today', l => when(l) === t],
     ['Tomorrow', l => when(l) === plus(1)],
     ['This week', l => when(l) > plus(1) && when(l) <= plus(7)],
     ['Later', l => when(l) > plus(7)],
-    ['⭐ Interested — no reminder yet', l => !when(l)]
+    ['⭐ Interested — no date yet', l => !when(l)]
   ];
   const lastLine = l => String(l.notes || '').split('\n')[0] || '';
   const card = l => {
     const wa = waNum(l.phone), stage = l.status === 'Interested' ? (Number(l.fuStage) >= 3 ? 'Follow-ups done — close it' : Number(l.fuStage) >= 2 ? 'Rep: 2nd follow-up due' : 'Rep: 1st follow-up due') : l.status;
     return `<div class="fucard" id="fu_${l.id}">
       <div class="fuhead"><div><b class="click" onclick="openLead('${l.id}')">${esc(l.name)}</b> ${badge(l.status)}
-        <div class="hint">${esc(l.phone)} · ${esc(l.rep || '—')} · ${esc(stage)}</div></div>
+        <div class="hint">${esc(l.phone)} · ${esc(l.rep || '—')} · ${esc(stage)}${l.adminReminder ? ` · 🔔 my reminder ${esc(fmtDate(l.adminReminder))}` : l.followUp ? ` · 📅 rep follow-up ${esc(fmtDate(l.followUp))}` : ''}${l.response === 'Final offer sent' ? ' · <b>📨 final offer sent</b>' : ''}</div></div>
         <div style="white-space:nowrap">${wa ? `<a class="btn sm wa" target="_blank" href="https://wa.me/${wa}">WhatsApp</a> <button class="btn sm primary" onclick="finalOffer('${l.id}')">📨 Final offer</button><button class="btn sm" title="Change demo username/password" onclick="demoLogin(true)">🔑</button> ` : ''}<a class="btn sm" href="tel:${digits(l.phone)}">Call</a></div></div>
       ${lastLine(l) ? `<div class="fulast">${esc(lastLine(l))}</div>` : ''}
       ${l.adminNote ? `<div class="funote">📝 ${esc(l.adminNote)}</div>` : ''}
