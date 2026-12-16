@@ -306,7 +306,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-16.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-16.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -380,7 +380,6 @@ const IN_GAS = !!(window.google && google.script && google.script.run);
 // First-call script for the SIM-call (landline) reps, shown under the Call button
 const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
 <p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
-<p class="hint">Kisi ka naam mat poochein, seedha agla step.</p>
 <p><b>2. Software batayein</b></p><div class="msg"><b>Luma ERP</b> hamara software hai, jis mein aap apna <b>saara business easily manage</b> kar sakte hain. Saath mein <b>free online store</b> bhi bana sakte hain, aur <b>WhatsApp ke saath</b> bhi hamara software link ho sakta hai.</div>
 <p><b>3. Offer</b></p><div class="msg"><b>1 week FREE trial</b> hai, aur is mahine <b>sirf 2,500 Rs</b>. Yeh promotion discount sirf <b>agle 24 ghante</b> ke liye hai.</div>
 <p><b>4. Close</b></p><div class="msg"><b>Demo aur trial link send kar doon?</b></div>
