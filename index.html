@@ -306,7 +306,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-16.13';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-17.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -516,15 +516,36 @@ async function load(){
   prefetchOffer();
   busy(true);
   try {
-    const d = await api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token);
+    const ck = 'ld_cache_' + S.role + '_' + repKey(S.name || '');
+    let d;
+    try {
+      d = await api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token);
+      S.offline = false; S.cachedAt = 0;
+      try { localStorage.setItem(ck, JSON.stringify({at: Date.now(), d})); } catch(e){}   // too big → just no offline copy
+    } catch(e){
+      if (!e.net) throw e;
+      let c = null; try { c = JSON.parse(localStorage.getItem(ck) || 'null'); } catch(_){}
+      if (!c) throw new Error('No internet, and no saved copy on this phone yet. Open the app once with internet.');
+      d = c.d; S.offline = true; S.cachedAt = c.at;
+    }
     Object.assign(S, d);
     if (S.role === 'rep') {   // results saved on this phone but not uploaded yet: apply them so those leads don't reappear
       QUEUE.filter(x => repKey(x.rep) === repKey(S.name)).forEach(x => { const l = lead(x.id); if (l) applyLocal(l, {response: x.payload.response, followUp: x.payload.followUp}); });
     }
     if (!S.repFilter) S.repFilter = S.leads.some(isDue) ? 'due' : 'todo';
-    renderMain();
+    renderMain(); renderOffline();
   } finally { busy(false); }
 }
+function renderOffline(){
+  let b = $('#offbar');
+  if (!S.offline) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('div'); b.id = 'offbar';
+    b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9998;background:#b45309;color:#fff;font:600 13px system-ui;padding:8px 12px;text-align:center';
+    document.body.appendChild(b); }
+  const t = new Date(S.cachedAt); b.textContent = '📴 Offline — showing data saved at ' + t.toLocaleString([], {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}) + '. Results save on this phone and upload when internet is back.';
+}
+window.addEventListener('online', () => { if (S.token && S.offline) setTimeout(() => load().catch(() => {}), 2500); });
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 function replaceLead(u){ const i = S.leads.findIndex(l => l.id === u.id); if (i > -1) S.leads[i] = u; else S.leads.push(u); }
 
 function renderMain(){ S.role === 'admin' ? renderAdmin() : renderRep(); }
