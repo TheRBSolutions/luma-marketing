@@ -516,36 +516,15 @@ async function load(){
   prefetchOffer();
   busy(true);
   try {
-    const ck = 'ld_cache_' + S.role + '_' + repKey(S.name || '');
-    let d;
-    try {
-      d = await api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token);
-      S.offline = false; S.cachedAt = 0;
-      try { localStorage.setItem(ck, JSON.stringify({at: Date.now(), d})); } catch(e){}   // too big → just no offline copy
-    } catch(e){
-      if (!e.net) throw e;
-      let c = null; try { c = JSON.parse(localStorage.getItem(ck) || 'null'); } catch(_){}
-      if (!c) throw new Error('No internet, and no saved copy on this phone yet. Open the app once with internet.');
-      d = c.d; S.offline = true; S.cachedAt = c.at;
-    }
+    const d = await api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token);
     Object.assign(S, d);
     if (S.role === 'rep') {   // results saved on this phone but not uploaded yet: apply them so those leads don't reappear
       QUEUE.filter(x => repKey(x.rep) === repKey(S.name)).forEach(x => { const l = lead(x.id); if (l) applyLocal(l, {response: x.payload.response, followUp: x.payload.followUp}); });
     }
     if (!S.repFilter) S.repFilter = S.leads.some(isDue) ? 'due' : 'todo';
-    renderMain(); renderOffline();
+    renderMain();
   } finally { busy(false); }
 }
-function renderOffline(){
-  let b = $('#offbar');
-  if (!S.offline) { if (b) b.remove(); return; }
-  if (!b) { b = document.createElement('div'); b.id = 'offbar';
-    b.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:9998;background:#b45309;color:#fff;font:600 13px system-ui;padding:8px 12px;text-align:center';
-    document.body.appendChild(b); }
-  const t = new Date(S.cachedAt); b.textContent = '📴 Offline — showing data saved at ' + t.toLocaleString([], {day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit'}) + '. Results save on this phone and upload when internet is back.';
-}
-window.addEventListener('online', () => { if (S.token && S.offline) setTimeout(() => load().catch(() => {}), 2500); });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 function replaceLead(u){ const i = S.leads.findIndex(l => l.id === u.id); if (i > -1) S.leads[i] = u; else S.leads.push(u); }
 
 function renderMain(){ S.role === 'admin' ? renderAdmin() : renderRep(); }
@@ -780,7 +759,7 @@ function leadBody(l){
       ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
       ${l.response === 'Final offer sent' && S.role === 'rep' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46"><div style="font-size:1.15em;font-weight:700">📞 FINAL CALL: call this one first</div>
         Admin ne WhatsApp par final offer + demo login bhej diya hai.<br>
-        <b>Kahein:</b> "Assalam o Alaikum, Rameez sahab ki taraf se aap ko WhatsApp par Luma ERP ka offer aur demo login bheja hai. Kya aap ko mil gaya? 1 hafta FREE trial hai aur is mahine sirf 2,500 Rs, yeh discount sirf 24 ghante ke liye hai. Main abhi aap ko login karwa doon?"<br>
+        <b>Kahein:</b> "Assalam-o-Alaikum! Aap ki Miss se ERP software ki baat hui thi? Rameez Butt sahab ne bhi aap ko kal software ki details send ki thi. Actually, ek to hum aap ka <b>free online store</b> bhi bana sakte hain. Doosra, hamare ERP se aap apna <b>business easily manage</b> kar sakte hain: is mein sab kuch hai, <b>sales, purchase, stock, billing, accounts</b>. Aur <b>WhatsApp ke saath AI</b> hai: jo poochein ge, foran jawab mile ga. Special promotion hai: <b>1 week FREE trial</b>, aur pehla mahina <b>sirf 2,500 Rs</b>, phir 5,000 Rs only."<br>
         <b>Phir result save karein:</b> haan → Interested + note, nahi → reason likhein, nahi utha → Not picking.</div>` : ''}
       ${l.passedFrom ? `<div class="passed">${/^Handed over/.test(l.passedFrom)?'🤝 '+esc(l.passedFrom.replace(/^Handed over · /,'Handed over from ')):'📵 '+esc(l.passedFrom.replace(/^Not picking · /, 'Not picked — from '))}</div>` : ''}
       ${admin ? `${l.address ? `<div class="kv"><b>Address</b>${esc(l.address)}</div>` : ''}
