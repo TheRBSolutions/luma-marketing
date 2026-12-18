@@ -323,7 +323,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-18.11';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-18.12';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -416,14 +416,39 @@ function toggleDial(){ store('ld_dial', isDial() ? '0' : '1'); if (isDial()) dia
 function dialSnap(){ store('ld_dialq_' + repKey(S.name), JSON.stringify({ids: repQueue().map(l => l.id), i: 0, at: Date.now()})); }
 function dialState(){ try { return JSON.parse(getStore('ld_dialq_' + repKey(S.name)) || 'null'); } catch(e){ return null; } }
 function dialMove(n){ const st = dialState(); if (!st) return; st.i = Math.max(0, Math.min(st.ids.length - 1, st.i + n)); store('ld_dialq_' + repKey(S.name), JSON.stringify(st)); renderRep(); }
+const SESSION_MIN = 30;
+const sessKey = () => 'ld_sess_' + repKey(S.name);
+function sess(){ try { return JSON.parse(getStore(sessKey()) || 'null'); } catch(e){ return null; } }
+function sessLeft(){ const x = sess(); return x ? Math.max(0, x.end - Date.now()) : 0; }
+function startSession(){ store(sessKey(), JSON.stringify({end: Date.now() + SESSION_MIN * 60000, calls: 0, start: Date.now()})); renderRep(); }
+function stopSession(){ const x = sess(); store(sessKey(), null); S.lastSess = x; renderRep(); }
+function sessCall(){ const x = sess(); if (x) { x.calls++; store(sessKey(), JSON.stringify(x)); } }
+setInterval(() => {
+  if (!isDial()) return;
+  const x = sess(), el = $('#sesst');
+  if (x && sessLeft() === 0 && !x.doneShown) { x.doneShown = true; store(sessKey(), JSON.stringify(x)); try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch(e){} S.lastSess = x; store(sessKey(), null); renderRep(); return; }
+  if (el && x) { const m = Math.floor(sessLeft() / 60000), sec = Math.floor(sessLeft() / 1000) % 60; el.textContent = m + ':' + String(sec).padStart(2, '0'); }
+}, 1000);
 function renderDial(){
+  const run = sessLeft() > 0;
+  if (!run) {
+    const L = S.lastSess;
+    $('#app').innerHTML = `<header class="top slim"><div style="flex:1"><div class="hi">📞 Dial only</div><div class="hsub">${esc(cap(S.name))}</div></div>
+      <div style="white-space:nowrap"><button class="icon" onclick="toggleDial()">Full app</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
+      <div class="wrap narrow" style="text-align:center;padding-top:40px">
+        ${L ? `<div class="box" style="background:#ecfdf5;border-color:#6ee7b7"><div style="font-size:42px">⏰</div><b style="font-size:20px">Session over</b><div style="margin-top:6px"><b>${L.calls}</b> call${L.calls === 1 ? '' : 's'} in ${Math.max(1, Math.round((Math.min(Date.now(), L.end) - L.start) / 60000))} min</div></div>` : ''}
+        <button class="btn primary" style="width:100%;padding:26px;font-size:22px;margin-top:16px" onclick="startSession()">▶ Start ${SESSION_MIN}-minute session</button>
+        <div class="hint" style="margin-top:10px">The timer runs for ${SESSION_MIN} minutes. Call one shop after another until it ends.</div></div>`;
+    return;
+  }
   let st = dialState();
   if (!st || !st.ids.length) { dialSnap(); st = dialState(); }
   const l = st && lead(st.ids[st.i]);
+  const x = sess() || {calls: 0};
   $('#app').innerHTML = `
-  <header class="top slim"><div style="flex:1"><div class="hi">📞 Dial only · ${st && st.ids.length ? (st.i + 1) + ' of ' + st.ids.length : 'no numbers'}</div>
-      <div class="hsub">Results and notes go on the computer</div></div>
-    <div style="white-space:nowrap"><button class="icon" onclick="toggleDial()">Full app</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
+  <header class="top slim"><div style="flex:1"><div class="hi">⏱ <span id="sesst">${Math.floor(sessLeft() / 60000)}:${String(Math.floor(sessLeft() / 1000) % 60).padStart(2, '0')}</span> left · ${x.calls} call${x.calls === 1 ? '' : 's'}</div>
+      <div class="hsub">${st && st.ids.length ? 'Shop ' + (st.i + 1) + ' of ' + st.ids.length : 'no numbers'} · results on the computer</div></div>
+    <div style="white-space:nowrap"><button class="icon" onclick="stopSession()">⏹ Stop</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
   ${S.offline ? '<div class="offbar">📴 No internet: the list on this phone still works. Keep dialing.</div>' : ''}
   <div class="wrap narrow" style="text-align:center">
     ${l ? `<div class="box" style="padding:22px 14px">
@@ -431,13 +456,13 @@ function renderDial(){
         <div class="lname" style="font-size:24px;font-weight:800;color:var(--navy);margin:4px 0 2px">${esc(l.name)}</div>
         <div class="hint">${esc(l.category || '')}${l.passedFrom ? ' · ' + esc(l.passedFrom.split(' · ')[0]) : ''}</div>
         <div style="font:800 34px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;margin:18px 0">${esc(dialFmt(l.phone))}</div>
-        <a class="btn primary" style="display:block;padding:20px;font-size:22px" href="tel:${digits(l.phone).replace(/^92/,'+92')}">📞 Call</a>
+        <a class="btn primary" style="display:block;padding:20px;font-size:22px" href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="sessCall()">📞 Call</a>
         <div style="display:flex;gap:10px;margin-top:14px">
           <button class="btn" style="flex:1;padding:16px" onclick="dialMove(-1)" ${st.i ? '' : 'disabled'}>◀ Back</button>
           <button class="btn primary" style="flex:2;padding:16px;font-size:18px" onclick="dialMove(1)" ${st.i < st.ids.length - 1 ? '' : 'disabled'}>Next ▶</button>
         </div></div>
       ${l.response === 'Final offer sent' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;text-align:left"><b>📞 FINAL CALL</b>: Admin sent the final offer + demo login on WhatsApp. Ask: "Demo dekh liya? 1 week FREE trial, is mahine sirf 2,500 Rs (sirf pehle 10 clients). Aaj start kar dein?"</div>` : ''}
-      <div style="text-align:left">${l.status === 'Interested' ? LR_SCRIPT.replace('<details class="script" open>', '<details class="script">') : LR_SCRIPT}</div>
+      <div style="text-align:left">${DIAL_SCRIPT}</div>
       <div class="hint">The computer shows the same shop (check the lead number). After the call, tell the result to the computer, then tap Next.</div>`
     : '<div class="box empty"><b>No numbers in the list</b></div>'}
     <div style="margin-top:14px"><button class="btn sm" onclick="dialSnap();load().catch(()=>renderRep())">⟳ New list${S.offline ? ' (needs internet)' : ''}</button></div>
@@ -482,6 +507,12 @@ async function finalOffer(id) {
 
 
 // First-call script for the SIM-call (landline) reps, shown under the Call button
+const DIAL_SCRIPT = `<div class="script"><b>📞 Call script</b>
+<p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
+<p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma ERP</b> hai, jis se aap apna <b>poora business mobile se bhi</b> easily manage kar sakte hain.
+<b>To agar aap interested hon, to main aap ko iske benefits bataun?</b></div>
+<p class="hint">Haan kahein to benefits batayein.</p>
+<p class="hint">Phir printed sheet se: Benefits → Offer → Close.</p></div>`;
 const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
 <p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
 <p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma ERP</b> hai, jis se aap apna <b>poora business mobile se bhi</b> easily manage kar sakte hain.
