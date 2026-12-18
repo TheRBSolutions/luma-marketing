@@ -306,7 +306,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-17.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-18.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -394,7 +394,7 @@ function finalOfferText(u, p) {
     '1. Luma ERP software mein aap apna full business easily manage kar sakte hain.\n' +
     '2. Saath mein free online store bhi bana kar dein geh.\n' +
     '3. Aur WhatsApp ke saath bhi hamara software link ho sakta hai.\n\n' +
-    '🎁 1 week FREE trial hai, aur is mahine sirf 2,500 Rs. Yeh promotion discount sirf agle 24 ghante ke liye hai.\n\n' +
+    '🎁 1 week FREE trial hai, aur is mahine sirf 2,500 Rs. Yeh promotion discount is mahine sirf pehle 10 clients ke liye hai.\n\n' +
     '👉 Aap abhi khud hamara software test kar lein:\n' + DEMO_URL + '\nUsername: ' + u + '\nPassword: ' + p + '\n\n' +
     'Koi sawal ho to isi number par message kar dein.\n' +
     'Make your Business Easy & Modern ✨';
@@ -418,7 +418,7 @@ async function finalOffer(id) {
 const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
 <p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
 <p><b>2. Software batayein</b></p><div class="msg"><b>Luma ERP</b> hamara software hai, jis mein aap apna <b>saara business easily manage</b> kar sakte hain. Saath mein <b>free online store</b> bhi bana sakte hain, aur <b>WhatsApp ke saath</b> bhi hamara software link ho sakta hai.</div>
-<p><b>3. Offer</b></p><div class="msg"><b>1 week FREE trial</b> hai, aur is mahine <b>sirf 2,500 Rs</b>. Yeh promotion discount sirf <b>agle 24 ghante</b> ke liye hai.</div>
+<p><b>3. Offer</b></p><div class="msg"><b>1 week FREE trial</b> hai, aur is mahine <b>sirf 2,500 Rs</b>. Yeh promotion discount is mahine sirf <b>pehle 10 clients</b> ke liye hai.</div>
 <p><b>4. Close</b></p><div class="msg"><b>Demo aur trial link send kar doon?</b></div>
 <p class="hint">Haan kahein to: app mein <b>Interested</b> chunein, <b>Save</b> dabayein, phir green button se WhatsApp message bhejein.</p>
 <p style="margin-top:10px"><b>Agar yeh kahein to</b></p>
@@ -427,7 +427,7 @@ const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call scri
 <tr><td style="padding:4px;vertical-align:top">"Kaun? Kahan se?"</td><td style="padding:4px">The RBs Solutions, Lahore se. Hamara Luma ERP software hai business manage karne ke liye. Demo aur trial link bhej doon?</td></tr>
 <tr><td style="padding:4px;vertical-align:top">"Busy hoon"</td><td style="padding:4px">Bilkul, bas WhatsApp par demo aur trial link bhej deta hoon, jab time mile dekh lijiye ga. Isi number par bhej doon?</td></tr>
 <tr><td style="padding:4px;vertical-align:top">"Main owner nahi"</td><td style="padding:4px">Koi baat nahi. Owner sahab ka WhatsApp number de dein? Ya isi number par demo bhej doon, aap unhein dikha dein.</td></tr>
-<tr><td style="padding:4px;vertical-align:top">"Kitne paise?"</td><td style="padding:4px">Is mahine sirf 2,500 Rs (yeh discount sirf agle 24 ghante ke liye), phir 5,000 Rs mahana. Online store free, aur 1 week free trial. Demo dekh lein, phir faisla karein.</td></tr>
+<tr><td style="padding:4px;vertical-align:top">"Kitne paise?"</td><td style="padding:4px">Is mahine sirf 2,500 Rs (yeh discount is mahine sirf pehle 10 clients ke liye), phir 5,000 Rs mahana. Online store free, aur 1 week free trial. Demo dekh lein, phir faisla karein.</td></tr>
 <tr><td style="padding:4px;vertical-align:top">"Pehle se khata / software hai"</td><td style="padding:4px">Acha hai! Demo dekh lein, agar farq lage to free trial kar lein. Na lage to koi baat nahi.</td></tr>
 <tr><td style="padding:4px;vertical-align:top">"Zarurat nahi"</td><td style="padding:4px">Koi baat nahi, shukriya! Kabhi zarurat ho to isi number par WhatsApp kar dein. Allah Hafiz.</td></tr>
 </table></details>`;
@@ -756,7 +756,7 @@ function leadBody(l){
         ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}">WhatsApp</a>` : ''}
       </div>
       <div id="callstate"></div>
-      ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
+      ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
       ${l.response === 'Final offer sent' && S.role === 'rep' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46"><div style="font-size:1.15em;font-weight:700">📞 FINAL CALL: call this one first</div>
         Admin ne WhatsApp par final offer + demo login bhej diya hai.<br>
         <b>Kahein:</b> "Assalam-o-Alaikum! Aap ki Miss se ERP software ki baat hui thi? Rameez Butt sahab ne bhi aap ko kal software ki details send ki thi. Actually, ek to hum aap ka <b>free online store</b> bhi bana sakte hain. Doosra, hamare ERP se aap apna <b>business easily manage</b> kar sakte hain: is mein sab kuch hai, <b>sales, purchase, stock, billing, accounts</b>. Aur <b>WhatsApp ke saath AI</b> hai: jo poochein ge, foran jawab mile ga. Special promotion hai: <b>1 week FREE trial</b>, aur pehla mahina <b>sirf 2,500 Rs</b>, phir 5,000 Rs only."<br>
@@ -1291,7 +1291,7 @@ function fuHTML(){
   const show = S.fuShow || 'open';
   const F = S.fuF || (S.fuF = {rep: '', only: 'voice'});
   const offerSent = l => l.response === 'Final offer sent' || /Final offer sent/i.test(String(l.notes || ''));
-  const simRep = l => /^(khan|mushtaq)$/i.test(String(l.rep || '').trim());   // SIM-call reps write notes, no voice notes
+  const simRep = l => /^(khan|mushtaq|iqra)$/i.test(String(l.rep || '').trim());   // SIM-call reps write notes, no voice notes
   const hasVoice = l => !!(l.recordings && l.recordings.length) || simRep(l);
   const L = S.leads.filter(l => (l.adminReminder || l.status === 'Interested') &&
     (!F.rep || repKey(l.rep) === repKey(F.rep)) && (F.only !== 'close' || (l.status === 'Interested' && Number(l.fuStage) >= 3)) &&
