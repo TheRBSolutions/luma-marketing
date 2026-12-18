@@ -258,6 +258,23 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 .spin{width:36px;height:36px;border:4px solid #c9d9ea;border-top-color:var(--navy);border-radius:50%;animation:s .8s linear infinite}
 @keyframes s{to{transform:rotate(360deg)}}
 .sortable{cursor:pointer;user-select:none;white-space:nowrap}.sortable:hover{background:#eef2f7}.sarr{color:#94a3b8;font-size:11px}
+/* ---- Desk mode (SIM reps at a computer: phone in hand, keyboard on the desk) ---- */
+.deskwrap{max-width:860px;margin:0 auto;padding:16px}
+.deskwrap .leadcard .lname{font-size:26px}
+.bignum{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap;margin:14px 0 6px;padding:16px;border-radius:14px;background:#0f2a44;color:#fff}
+.bignum .dn{font:800 44px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;cursor:pointer;user-select:all}
+.bignum .btn{background:#fff;color:#0f2a44;border-color:#fff}
+.bignum .btn.on{background:#16a34a;color:#fff;border-color:#16a34a}
+.calltimer{text-align:center;font-size:15px;margin:4px 0 10px;color:var(--mute)}
+.calltimer b{color:#16a34a;font-size:18px}
+kbd{display:inline-block;min-width:20px;padding:1px 6px;margin-right:8px;border:1px solid #c8d1dc;border-bottom-width:2px;border-radius:6px;background:#f6f8fa;font:700 13px ui-monospace,Menlo,Consolas,monospace;color:#344054;text-align:center}
+.keyhelp{font-size:12.5px;color:var(--mute);text-align:center;margin:8px 0 0}
+.keyhelp kbd{margin:0 2px;font-size:11px;min-width:16px;padding:0 4px}
+.offbar{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:10px;padding:8px 12px;margin:8px auto;max-width:860px;font-size:14px}
+.deskwrap .opt2{min-height:44px;padding:9px 12px}
+.deskwrap .stickyfoot{position:static;background:none;padding:4px 0}
+.deskwrap #recbox{display:none}
+.deskwrap #notewrap textarea{min-height:70px}
 </style>
 </head>
 <body>
@@ -306,7 +323,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-18.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-18.11';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -376,6 +393,56 @@ function store(k,v){ try{ v===null?localStorage.removeItem(k):localStorage.setIt
 function getStore(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 
 const IN_GAS = !!(window.google && google.script && google.script.run);
+/* offline: the page itself is kept by sw.js, the rep's lead list is kept here */
+if ('serviceWorker' in navigator && !IN_GAS && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch(e){} }
+const cacheKey = n => 'ld_cache_' + String(n || '').trim().toLowerCase();
+function cacheRep(){
+  if (S.role !== 'rep' || !S.name) return;
+  const keep = {leads:S.leads, responses:S.responses, statuses:S.statuses, today:S.today, board:S.board, myCalls:S.myCalls, myToday:S.myToday, landlineRep:S.landlineRep, name:S.name, role:S.role};
+  try { localStorage.setItem(cacheKey(S.name), JSON.stringify({at: Date.now(), data: keep})); } catch(e){}
+}
+function cachedRep(n){ try { return JSON.parse(localStorage.getItem(cacheKey(n)) || 'null'); } catch(e){ return null; } }
+async function pinHash(name, pin){
+  try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('luma|' + String(name).trim().toLowerCase() + '|' + pin));
+        return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); } catch(e){ return ''; }
+}
+const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const isDesk = () => S.role === 'rep' && !!S.landlineRep && (getStore('ld_desk') !== null ? getStore('ld_desk') === '1' : window.innerWidth >= 900);
+function toggleDesk(){ store('ld_desk', isDesk() ? '0' : '1'); store('ld_dial', '0'); renderRep(); }
+/* Dial-only (phone of a SIM rep): the phone only dials, results + notes are typed on the computer.
+   The list is a snapshot kept on the phone, so it keeps working without internet. */
+const isDial = () => S.role === 'rep' && !!S.landlineRep && !isDesk() && getStore('ld_dial') === '1';
+function toggleDial(){ store('ld_dial', isDial() ? '0' : '1'); if (isDial()) dialSnap(); renderRep(); }
+function dialSnap(){ store('ld_dialq_' + repKey(S.name), JSON.stringify({ids: repQueue().map(l => l.id), i: 0, at: Date.now()})); }
+function dialState(){ try { return JSON.parse(getStore('ld_dialq_' + repKey(S.name)) || 'null'); } catch(e){ return null; } }
+function dialMove(n){ const st = dialState(); if (!st) return; st.i = Math.max(0, Math.min(st.ids.length - 1, st.i + n)); store('ld_dialq_' + repKey(S.name), JSON.stringify(st)); renderRep(); }
+function renderDial(){
+  let st = dialState();
+  if (!st || !st.ids.length) { dialSnap(); st = dialState(); }
+  const l = st && lead(st.ids[st.i]);
+  $('#app').innerHTML = `
+  <header class="top slim"><div style="flex:1"><div class="hi">📞 Dial only · ${st && st.ids.length ? (st.i + 1) + ' of ' + st.ids.length : 'no numbers'}</div>
+      <div class="hsub">Results and notes go on the computer</div></div>
+    <div style="white-space:nowrap"><button class="icon" onclick="toggleDial()">Full app</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
+  ${S.offline ? '<div class="offbar">📴 No internet: the list on this phone still works. Keep dialing.</div>' : ''}
+  <div class="wrap narrow" style="text-align:center">
+    ${l ? `<div class="box" style="padding:22px 14px">
+        <div class="hint">Lead ${esc(l.id)}</div>
+        <div class="lname" style="font-size:24px;font-weight:800;color:var(--navy);margin:4px 0 2px">${esc(l.name)}</div>
+        <div class="hint">${esc(l.category || '')}${l.passedFrom ? ' · ' + esc(l.passedFrom.split(' · ')[0]) : ''}</div>
+        <div style="font:800 34px ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;margin:18px 0">${esc(dialFmt(l.phone))}</div>
+        <a class="btn primary" style="display:block;padding:20px;font-size:22px" href="tel:${digits(l.phone).replace(/^92/,'+92')}">📞 Call</a>
+        <div style="display:flex;gap:10px;margin-top:14px">
+          <button class="btn" style="flex:1;padding:16px" onclick="dialMove(-1)" ${st.i ? '' : 'disabled'}>◀ Back</button>
+          <button class="btn primary" style="flex:2;padding:16px;font-size:18px" onclick="dialMove(1)" ${st.i < st.ids.length - 1 ? '' : 'disabled'}>Next ▶</button>
+        </div></div>
+      ${l.response === 'Final offer sent' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;text-align:left"><b>📞 FINAL CALL</b>: Admin sent the final offer + demo login on WhatsApp. Ask: "Demo dekh liya? 1 week FREE trial, is mahine sirf 2,500 Rs (sirf pehle 10 clients). Aaj start kar dein?"</div>` : ''}
+      <div style="text-align:left">${l.status === 'Interested' ? LR_SCRIPT.replace('<details class="script" open>', '<details class="script">') : LR_SCRIPT}</div>
+      <div class="hint">The computer shows the same shop (check the lead number). After the call, tell the result to the computer, then tap Next.</div>`
+    : '<div class="box empty"><b>No numbers in the list</b></div>'}
+    <div style="margin-top:14px"><button class="btn sm" onclick="dialSnap();load().catch(()=>renderRep())">⟳ New list${S.offline ? ' (needs internet)' : ''}</button></div>
+  </div>`;
+}
 
 // ---- Admin: final offer + demo login on WhatsApp ----
 const DEMO_URL = 'https://demo.therbsolutions.com/app';
@@ -417,20 +484,23 @@ async function finalOffer(id) {
 // First-call script for the SIM-call (landline) reps, shown under the Call button
 const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
 <p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
-<p><b>2. Software batayein</b></p><div class="msg"><b>Luma ERP</b> hamara software hai, jis mein aap apna <b>saara business easily manage</b> kar sakte hain. Saath mein <b>free online store</b> bhi bana sakte hain, aur <b>WhatsApp ke saath</b> bhi hamara software link ho sakta hai.</div>
-<p><b>3. Offer</b></p><div class="msg"><b>1 week FREE trial</b> hai, aur is mahine <b>sirf 2,500 Rs</b>. Yeh promotion discount is mahine sirf <b>pehle 10 clients</b> ke liye hai.</div>
-<p><b>4. Close</b></p><div class="msg"><b>Demo aur trial link send kar doon?</b></div>
-<p class="hint">Haan kahein to: app mein <b>Interested</b> chunein, <b>Save</b> dabayein, phir green button se WhatsApp message bhejein.</p>
-<p style="margin-top:10px"><b>Agar yeh kahein to</b></p>
-<table style="width:100%;border-collapse:collapse;font-size:13px">
-<tr><th style="text-align:left;padding:4px;border-bottom:1px solid var(--line)">Customer kehta hai</th><th style="text-align:left;padding:4px;border-bottom:1px solid var(--line)">Rep ka jawab</th></tr>
-<tr><td style="padding:4px;vertical-align:top">"Kaun? Kahan se?"</td><td style="padding:4px">The RBs Solutions, Lahore se. Hamara Luma ERP software hai business manage karne ke liye. Demo aur trial link bhej doon?</td></tr>
-<tr><td style="padding:4px;vertical-align:top">"Busy hoon"</td><td style="padding:4px">Bilkul, bas WhatsApp par demo aur trial link bhej deta hoon, jab time mile dekh lijiye ga. Isi number par bhej doon?</td></tr>
-<tr><td style="padding:4px;vertical-align:top">"Main owner nahi"</td><td style="padding:4px">Koi baat nahi. Owner sahab ka WhatsApp number de dein? Ya isi number par demo bhej doon, aap unhein dikha dein.</td></tr>
-<tr><td style="padding:4px;vertical-align:top">"Kitne paise?"</td><td style="padding:4px">Is mahine sirf 2,500 Rs (yeh discount is mahine sirf pehle 10 clients ke liye), phir 5,000 Rs mahana. Online store free, aur 1 week free trial. Demo dekh lein, phir faisla karein.</td></tr>
-<tr><td style="padding:4px;vertical-align:top">"Pehle se khata / software hai"</td><td style="padding:4px">Acha hai! Demo dekh lein, agar farq lage to free trial kar lein. Na lage to koi baat nahi.</td></tr>
-<tr><td style="padding:4px;vertical-align:top">"Zarurat nahi"</td><td style="padding:4px">Koi baat nahi, shukriya! Kabhi zarurat ho to isi number par WhatsApp kar dein. Allah Hafiz.</td></tr>
-</table></details>`;
+<p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma ERP</b> hai, jis se aap apna <b>poora business mobile se bhi</b> easily manage kar sakte hain.
+<b>To agar aap interested hon, to main aap ko iske benefits bataun?</b></div>
+<p class="hint">Haan kahein to benefits batayein.</p>
+<p><b>3. Benefits</b></p><div class="msg"><ul style="margin:0 0 6px 18px;padding:0">
+<li><b>📦 Stock & Inventory:</b> har cheez ka stock live, kam hone par alert, barcode, kai godown / shops ek saath</li>
+<li><b>🧾 Sales & Billing / POS:</b> 1 minute mein bill, print ya WhatsApp par bhejein, discount aur rate list</li>
+<li><b>🛒 Purchase:</b> supplier ke orders aur bills, kis supplier ko kitna dena hai</li>
+<li><b>📒 Udhaar Khata:</b> kis ne kitna dena hai, payment ka reminder WhatsApp par</li>
+<li><b>💰 Accounts & Ledger:</b> cash, bank, kharche, har customer / supplier ka khata khud ban jata hai</li>
+<li><b>👥 Staff & Salary:</b> hazri, tankhwah, advance ka hisaab</li>
+<li><b>📊 Daily Profit Reports:</b> aaj kitna becha, kitna munafa, kaunsa maal zyada chal raha hai</li>
+</ul>
+Saath mein <b>free online store</b>, aur <b>WhatsApp AI</b>: apna stock ya udhaar WhatsApp par poochein, foran jawab.
+Yeh <b>Python framework</b> par bana hai, jo <b>international hazaron companies</b> use karti hain. Is mein <b>har tarah ke features</b> hain, aur aap ise <b>apne hisaab se change</b> bhi karwa sakte hain. Itna complete software <b>is price par Pakistan mein milna mushkil hai</b>.</div>
+<p><b>4. Offer</b></p><div class="msg">Waise iski price <b>5,000 Rs mahana</b> hai, lekin is mahine <b>pehle 10 clients</b> ke liye <b>sirf 2,500 Rs</b>, balkay <b>1 week FREE trial</b> bhi hai.</div>
+<p><b>5. Close</b></p><div class="msg"><b>Demo aur trial link send kar doon?</b></div>
+</details>`;
 
 function api(fn, ...args){
   const fail = msg => {
@@ -480,7 +550,19 @@ async function doLogin(){
   if (!pin) return toast('Enter your PIN', true);
   busy(true);
   try {
-    const r = await api('login', name, pin);
+    let r;
+    try { r = await api('login', name, pin); }
+    catch(e){
+      const c = e.net ? cachedRep(name) : null, h = await pinHash(name, pin);
+      if (!c || !h || getStore('ld_ph_' + String(name).trim().toLowerCase()) !== h) throw e.net ? new Error('No internet. Offline login works only on a computer/phone where you logged in before.') : e;
+      const old = JSON.parse(getStore('ld_tok_' + String(name).trim().toLowerCase()) || 'null') || {};
+      r = {token: old.token || 'offline', role: 'rep', name: c.data.name};
+      toast('📴 Offline login: working from your saved list');
+    }
+    if (r.role === 'rep' && r.token !== 'offline') {
+      store('ld_ph_' + String(name).trim().toLowerCase(), await pinHash(name, pin));
+      store('ld_tok_' + String(name).trim().toLowerCase(), JSON.stringify({token: r.token}));
+    }
     Object.assign(S, r);
     store('ld_session', JSON.stringify({token:r.token, role:r.role, name:r.name}));
     store('ld_last', name);
@@ -502,6 +584,7 @@ function touch(force){ const n = Date.now(); if (force || n - _lastTouch > 10000
 function idleCheck(){
   if (!S.token) return;
   if (rec.mr && rec.mr.state === 'recording') return touch(true);
+  if (S.offline || !navigator.onLine) return;
   if (Date.now() - Number(getStore('ld_active') || 0) > IDLE_MINUTES * 60000) doLogout(false, `Logged out after ${IDLE_MINUTES} minutes of no activity.`);
 }
 setInterval(idleCheck, 30000);
@@ -516,14 +599,22 @@ async function load(){
   prefetchOffer();
   busy(true);
   try {
-    const d = await api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token);
+    let d;
+    try { d = await api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token); S.offline = false; }
+    catch(e){
+      const c = S.role === 'rep' && e.net ? cachedRep(S.name) : null;
+      if (!c) throw e;
+      d = c.data; S.offline = c.at;
+      if (localDay() > d.today) d.today = localDay();   // new day while offline: follow-ups due today still come up
+    }
     Object.assign(S, d);
+    if (S.role === 'rep' && !S.offline) cacheRep();
     if (S.role === 'rep') {   // results saved on this phone but not uploaded yet: apply them so those leads don't reappear
       QUEUE.filter(x => repKey(x.rep) === repKey(S.name)).forEach(x => { const l = lead(x.id); if (l) applyLocal(l, {response: x.payload.response, followUp: x.payload.followUp}); });
     }
     if (!S.repFilter) S.repFilter = S.leads.some(isDue) ? 'due' : 'todo';
     renderMain();
-  } finally { busy(false); }
+  } catch(e){ if (!S.leads || !S.leads.length) throw e; toast(e.message, true); } finally { busy(false); }
 }
 function replaceLead(u){ const i = S.leads.findIndex(l => l.id === u.id); if (i > -1) S.leads[i] = u; else S.leads.push(u); }
 
@@ -631,7 +722,34 @@ document.addEventListener('visibilitychange', () => {
   else if (c.hiddenAt) { c.awayMs += Date.now() - c.hiddenAt; c.hiddenAt = 0; renderCards(); }
 });
 const callInfo = id => { const c = S.call && S.call.id === id ? S.call : null;
-  return {tapped: !!(c && c.tapped), taps: c ? c.taps : 0, awaySec: c ? Math.round(c.awayMs / 1000) : 0}; };
+  const run = c && c.deskStart ? Date.now() - c.deskStart : 0;
+  return {tapped: !!(c && c.tapped), taps: c ? c.taps : 0, awaySec: c ? Math.round((c.awayMs + run) / 1000) : 0, desk: !!(c && (c.deskStart || c.deskDone))}; };
+/* Desk mode: the rep dials on a phone; Space starts / stops the timer here (counts as the Call tap) */
+function deskTimer(){
+  const l = lead(S.open); if (!l) return;
+  if (!S.call || S.call.id !== l.id) S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0};
+  const c = S.call;
+  if (c.deskStart) { c.awayMs += Date.now() - c.deskStart; c.deskStart = 0; c.deskDone = true; }
+  else { c.deskStart = Date.now(); c.tapped = true; c.taps++; }
+  renderDeskNum(); renderCards();
+}
+function copyNum(){
+  const l = lead(S.open); if (!l) return;
+  const t = '0' + localDigits(l.phone);
+  try { navigator.clipboard.writeText(t); toast('📋 Copied ' + t); } catch(e){ toast(t); }
+}
+const dialFmt = p => { const d = '0' + localDigits(p); return /^03\d{9}$/.test(d) ? d.slice(0, 4) + ' ' + d.slice(4) : /^042\d{8}$/.test(d) ? d.slice(0, 3) + ' ' + d.slice(3, 7) + ' ' + d.slice(7) : d; };
+function renderDeskNum(){
+  const el = $('#desknum'), l = lead(S.open); if (!el || !l) return;
+  const c = S.call && S.call.id === l.id ? S.call : null, on = !!(c && c.deskStart);
+  const secs = c ? Math.round(((c.awayMs || 0) + (on ? Date.now() - c.deskStart : 0)) / 1000) : 0;
+  el.innerHTML = l.phone ? `<div class="bignum"><span class="dn" title="Click to copy" onclick="copyNum()">${esc(dialFmt(l.phone))}</span>
+      <button class="btn" onclick="copyNum()"><kbd>C</kbd>Copy</button>
+      <button class="btn ${on ? 'on' : ''}" onclick="deskTimer()"><kbd>Space</kbd>${on ? '⏹ Call ended' : (c && c.tapped ? '▶ Call again' : '▶ Start call')}</button></div>
+    <div class="calltimer">${on ? `📞 On the call: <b>${fmtSecs(secs)}</b> · press <kbd>Space</kbd> when it ends` : c && c.tapped ? `✓ Call time: <b>${fmtSecs(secs)}</b> · now press the result number` : 'Dial this number on your phone, then press <kbd>Space</kbd>'}</div>`
+    : '<div class="hint" style="text-align:center">No phone number</div>';
+}
+setInterval(() => { if (S.call && S.call.deskStart && $('#desknum')) renderDeskNum(); }, 1000);
 // Call-tap check only for mobile/WhatsApp numbers; landlines (PTCL) are not checked for now
 const needsCall = l => S.role === 'rep' && REQUIRE_CALL_TAP && !!(l && (waNum(l.phone) || (S.landlineRep && l.phone)));
 
@@ -686,6 +804,7 @@ const cpBtn = (t, what) => `<button class="cp" title="Copy ${what}" data-c="${es
 const cap = s => String(s||'').replace(/\b\w/g, c => c.toUpperCase());
 
 function renderRep(){
+  if (isDial()) return renderDial();
   const Q = repQueue();
   let l = Q.find(x => x.id === S.open) || Q[0];
   if (l && S.open !== l.id) { S.open = l.id; S.draft = newDraft(l); resetRec(); }
@@ -707,20 +826,22 @@ function renderRep(){
       <div class="bar tg"><i style="width:${pct}%"></i></div>
       ${!LR && T.followup + T.interested ? `<div class="hsub">+ ${T.followup + T.interested} follow-up call${T.followup + T.interested > 1 ? 's' : ''} done today</div>` : ''}
 </div>
-    <div style="white-space:nowrap"><button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div>
+    <div style="white-space:nowrap">${LR ? `<button class="icon" onclick="toggleDesk()" title="Switch layout">${isDesk() ? '📱 Phone view' : '💻 Desk view'}</button>${isDesk() ? '' : '<button class="icon" onclick="toggleDial()" title="Phone only dials, results on the computer">📞 Dial only</button>'}` : ''}<button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div>
       <div class="qsteps">
         <span class="qs ${cur === 'int' ? 'on' : ''} ${intDue ? '' : 'zero'}">⭐ Interested <b>${intDue}</b></span>
         <span class="qs ${cur === 'fu' ? 'on' : ''} ${fuDue ? '' : 'zero'}">🔁 Follow-ups <b>${fuDue}</b></span>
         <span class="qs ${cur === 'new' ? 'on' : ''}">🆕 New${SHOW_LEADS_LEFT ? ` <b>${newLeft}</b>` : ''}</span>
       </div></header>
   <div id="syncbar"></div>
-  <div class="wrap narrow compact">
+  ${S.offline ? `<div class="offbar">📴 <b>No internet</b>: working from your list saved at ${new Date(S.offline).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}. Keep calling: results are saved on this computer and upload by themselves when the internet is back.</div>` : ''}
+  <div class="${isDesk() ? 'deskwrap' : 'wrap narrow compact'}">
     ${l ? `<div id="leadpane">${leadBody(l)}</div>
-      <div class="stickyfoot"><button class="btn primary" id="savebtn" onclick="saveLead(true)">Save & next →</button></div>`
+      <div class="stickyfoot"><button class="btn primary" id="savebtn" onclick="saveLead(true)">${isDesk() ? '<kbd>Enter</kbd>' : ''}Save & next →</button></div>
+      ${isDesk() ? `<div class="keyhelp"><kbd>Space</kbd> start/stop call · <kbd>1</kbd>–<kbd>8</kbd> result · <kbd>N</kbd> write note · <kbd>T</kbd> tomorrow <kbd>D</kbd> +2 days <kbd>W</kbd> +1 week · <kbd>Enter</kbd> save &amp; next · <kbd>Esc</kbd> leave the note box</div>` : ''}`
     : `<div class="box empty"><div style="font-size:40px">🎉</div><b>No more numbers right now</b>
         <div class="hint" style="margin-top:6px">${nextFu ? 'Next follow-ups on ' + fmtDate(nextFu) + '.' : 'Ask admin for new leads.'} Tap ⟳ to check again.</div></div>`}
   </div>`;
-  if (l) { renderCards(); renderRec(); lazyShots(); }
+  if (l) { renderCards(); renderRec(); lazyShots(); renderDeskNum(); }
   renderSyncBar();
   if (QUEUE.length && !flushing) setTimeout(flushQueue, 500);
 }
@@ -746,17 +867,17 @@ function leadBody(l){
     ${l.notes ? `<div class="box"><h4>History</h4><div class="hist">${esc(l.notes)}</div></div>` : ''}`;
   return `
     <div class="box leadcard">
-      <div class="r1"><div style="min-width:0"><div class="lname">${esc(l.name)}${admin ? ' ' + cpBtn(l.name,'Name') : ''}</div><div class="hint">${esc(l.category)}${admin && l.phone ? ' · ' + esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : ''}</div></div>
+      <div class="r1"><div style="min-width:0">${S.role === 'rep' && isDesk() ? `<div class="hint">Lead ${esc(l.id)}</div>` : ''}<div class="lname">${esc(l.name)}${admin ? ' ' + cpBtn(l.name,'Name') : ''}</div><div class="hint">${esc(l.category)}${admin && l.phone ? ' · ' + esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : ''}</div></div>
         ${isDue(l) ? '<span class="badge st-Lost">Follow-up due</span>' : badge(l.status)}</div>
-      <div class="phrow">
+      ${S.role === 'rep' && isDesk() ? '<div id="desknum"></div>' : `<div class="phrow">
         ${l.phone ? `<span class="telnum">${esc(l.phone)}</span>
           ${wa && CALL_VIA_WHATSAPP && !S.landlineRep
             ? `<a class="btn callbtn" target="_blank" href="https://wa.me/${wa}" onclick="onCallTap('${l.id}')">📞 WhatsApp Call</a>`
             : `<a class="btn callbtn sim" ${IN_GAS?'target="_blank"':''} href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="onCallTap('${l.id}')">📞 Call</a>`}` : `<span class="hint">No phone number</span>`}
         ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}">WhatsApp</a>` : ''}
-      </div>
+      </div>`}
       <div id="callstate"></div>
-      ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
+      ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' && !isDesk() ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
       ${l.response === 'Final offer sent' && S.role === 'rep' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46"><div style="font-size:1.15em;font-weight:700">📞 FINAL CALL: call this one first</div>
         Admin ne WhatsApp par final offer + demo login bhej diya hai.<br>
         <b>Kahein:</b> "Assalam-o-Alaikum! Aap ki Miss se ERP software ki baat hui thi? Rameez Butt sahab ne bhi aap ko kal software ki details send ki thi. Actually, ek to hum aap ka <b>free online store</b> bhi bana sakte hain. Doosra, hamare ERP se aap apna <b>business easily manage</b> kar sakte hain: is mein sab kuch hai, <b>sales, purchase, stock, billing, accounts</b>. Aur <b>WhatsApp ke saath AI</b> hai: jo poochein ge, foran jawab mile ga. Special promotion hai: <b>1 week FREE trial</b>, aur pehla mahina <b>sirf 2,500 Rs</b>, phir 5,000 Rs only."<br>
@@ -816,6 +937,7 @@ const fmtSecs = n => { n = Math.max(0, Math.round(n || 0)); return n < 60 ? n + 
 function renderCallState(){
   const el = $('#callstate'), l = lead(S.open); if (!el || !l || S.role !== 'rep' || !l.phone) return;
   if (!waNum(l.phone) && !S.landlineRep) { el.innerHTML = ''; return; }   // landline: no check (except for the landline rep)
+  if (isDesk()) { el.innerHTML = ''; return; }   // desk: the timer above shows the call
   const c = S.call && S.call.id === l.id ? S.call : null;
   const viaWa = CALL_VIA_WHATSAPP && !!waNum(l.phone) && !S.landlineRep;
   const mode = fuMode(l), callNeeded = true;   // every step (new lead, reminder call, final call) needs the call
@@ -853,7 +975,7 @@ function renderCards(){
       <input class="in" id="swname" placeholder="e.g. Busy, Tally, Easy Khata, Excel" value="${esc(d.software || '')}" oninput="S.draft.software=this.value;refreshSave()"></div>` : '';
   const optList = side ? `<div class="st2">2 · ${side === 'yes' ? 'Are they interested?' : 'What happened?'}</div>
     ${OPTS[side].map(([v, ic, t, to]) => `<button class="opt2 ${d.response === v ? 'on' : ''}" onclick="pickOpt('${v}')">
-      <span class="oi2">${ic}</span><span class="ot2">${t}</span><span class="to2">${to}</span></button>`).join('')}${swBox}` : '';
+      ${isDesk() ? `<kbd>${DESK_KEYS.indexOf(v) + 1}</kbd>` : ''}<span class="oi2">${ic}</span><span class="ot2">${t}</span><span class="to2">${to}</span></button>`).join('')}${swBox}` : '';
   const off = g === 'noresp', need = needsPicker(d) && !d.picked;
   const fu = (goesToLandline(d) && !S.landlineRep) ? `<div class="furow"><span>📵 This number goes to <b>Mushtaq</b> (normal phone call) after you save.</span></div>`
     : busyGoesAway(d) ? `<div class="furow"><span>📵 Busy again (also busy on ${fmtDate(lead(S.open).updatedDay)}) — this number goes to <b>Mushtaq</b> after you save.</span></div>`
@@ -862,6 +984,13 @@ function renderCards(){
       ${S.showFu ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
         <input class="in" id="fu" type="date" style="flex:1;min-width:140px" value="${d.followUp}" onchange="S.draft.followUp=this.value;renderCards()">
         <button class="btn sm" onclick="setFu(1)">Tomorrow</button><button class="btn sm" onclick="setFu(3)">+3d</button><button class="btn sm" onclick="setFu(7)">+1w</button><button class="btn sm" onclick="setFu(0,true)">Clear</button></div>` : ''}` : '';
+  if (isDesk() && lr) {
+    const all = OPTS.no.concat(OPTS.yes);
+    box.innerHTML = `<div class="box"><h4>What happened on the call?</h4>
+      <div class="grid2" style="gap:6px 12px">${all.map(([v, ic, t, to], i) => `<button class="opt2 ${d.response === v ? 'on' : ''}" onclick="pickOpt('${v}')">
+        <kbd>${i + 1}</kbd><span class="oi2">${ic}</span><span class="ot2">${t}</span><span class="to2">${to}</span></button>`).join('')}</div>${swBox}${fu}</div>`;
+    refreshSave(); return;
+  }
   box.innerHTML = `
     <div class="box"><h4>1 · Did they answer?</h4>
       <div class="ans2">
@@ -1088,7 +1217,7 @@ function showDone(ok, text){
   const o = document.createElement('div'); o.className = 'doneov ' + (ok ? 'ok' : 'wait');
   o.innerHTML = `<div class="doneb"><div class="big">${ok ? '✓' : '⏳'}</div><b>${ok ? 'Saved' : 'Saved on this phone'}</b><div class="hint">${esc(text)}</div></div>`;
   document.body.appendChild(o);
-  return new Promise(r => setTimeout(() => { o.remove(); r(); }, 1300));
+  return new Promise(r => setTimeout(() => { o.remove(); r(); }, isDesk() ? 450 : 1300));
 }
 function applyLocal(l, d){            // what the server will do, so the queue moves on while offline
   const prevResp = l.response, prevDay = l.updatedDay;
@@ -1113,7 +1242,7 @@ async function repSave(l, d){
   const res = await sendItem(item);
   if (res === 'error') { QUEUE = QUEUE.filter(x => x !== item); saveQueue(); setSaveBtn('failed'); return; }
   // saved on the server, or queued because the internet dropped — either way move on
-  if (res === 'queued') applyLocal(l, d);
+  if (res === 'queued') { applyLocal(l, d); cacheRep(); }
   S.myCalls = (S.myCalls || 0) + 1;
   S.myToday = S.myToday || {fresh: 0, followup: 0, interested: 0};
   S.myToday[kind]++;
@@ -1122,6 +1251,7 @@ async function repSave(l, d){
   const nxt = repQueue()[0];
   await showDone(res === 'ok', res === 'ok' ? (nxt ? 'Next: ' + nxt.name : 'All done for now') : 'No internet — it will upload automatically. Keep going.');
   renderRep(); window.scrollTo(0, 0);
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   if (rush) showRush(S.rushN);
 }
 /* returns 'ok' | 'queued' (network problem, kept for retry) | 'error' (server refused, shown to the rep) */
@@ -1164,7 +1294,7 @@ async function flushQueue(){
   flushing = false; renderSyncBar();
   if (!QUEUE.some(x => repKey(x.rep) === repKey(S.name))) toast('✓ All saved results uploaded');
 }
-window.addEventListener('online', () => flushQueue());
+window.addEventListener('online', () => { if (S.offline && S.token) load().catch(() => {}); flushQueue(); });
 function renderSyncBar(){
   const el = $('#syncbar'); if (!el) return;
   const n = QUEUE.filter(x => S.name && repKey(x.rep) === repKey(S.name)).length;
@@ -1521,6 +1651,21 @@ function delShotNow(){
   api('deleteProof', S.token, r.lid, r.id).then(replaceLead).catch(e => toast('Delete failed: ' + e.message + ' — refresh', true));
 }
 function closeLightbox(){ const el = $('#lightbox'); if (el) el.remove(); }
+const DESK_KEYS = [NOPICK, BUSY, WRONG, 'Send Details', 'Negative - No Need', 'Negative - Already Using Software', 'Negative - Too Expensive', 'Negative - Other'];
+document.addEventListener('keydown', e => {
+  if (!isDesk() || !S.open || $('#lightbox') || $('#updwall')) return;
+  const tag = (e.target && e.target.tagName) || '', typing = /INPUT|TEXTAREA|SELECT/.test(tag);
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !typing)) { e.preventDefault(); if (!e.repeat) saveLead(true); return; }
+  if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (e.key === ' ') { e.preventDefault(); if (!e.repeat) deskTimer(); return; }
+  if (/^[1-8]$/.test(k)) { e.preventDefault(); const v = DESK_KEYS[Number(k) - 1]; if (S.draft.response !== v) pickOpt(v);
+    if (v === 'Negative - Already Using Software') setTimeout(() => { const i = $('#swname'); if (i) i.focus(); }, 50); return; }
+  if (k === 'c') { copyNum(); return; }
+  if (k === 'n' || k === '/') { e.preventDefault(); const t = document.querySelector('#notewrap textarea'); if (t) { t.focus(); t.scrollIntoView({block:'center'}); } return; }
+  if (k === 't' || k === 'd' || k === 'w') { S.showFu = true; setFu(k === 't' ? 1 : k === 'd' ? 2 : 7); return; }
+});
 document.addEventListener('keydown', e => {
   if (!$('#lightbox')) return;
   if (e.key === 'Escape') closeLightbox();
