@@ -272,8 +272,17 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;margin-right:8px;border:
 .keyhelp kbd{margin:0 2px;font-size:11px;min-width:16px;padding:0 4px}
 .offbar{background:#fff7ed;border:1px solid #fdba74;color:#9a3412;border-radius:10px;padding:8px 12px;margin:8px auto;max-width:860px;font-size:14px}
 .deskwrap .opt2{min-height:44px;padding:9px 12px}
+.qpanel{margin:8px 0 12px}
+.qrow{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.qbtn{display:flex;flex-direction:column;align-items:center;gap:2px;padding:12px 6px;border:2px solid #d0d5dd;border-radius:14px;background:#fff;cursor:pointer;font:inherit}
+.qbtn .qi{font-size:34px;line-height:1.1}.qbtn b{font-size:18px}.qbtn small{font-size:11.5px;color:var(--mute);text-align:center}
+.qbtn kbd{margin:0}
+.q-hot.on{background:#fff1f0;border-color:#ef4444}.q-none.on{background:#f2f4f7;border-color:#667085}.q-warm.on{background:#fffbeb;border-color:#f59e0b}.q-cold.on{background:#eff6ff;border-color:#3b82f6}
+.qnone{display:block;margin:8px auto 0;padding:6px 14px;border:1px solid #d0d5dd;border-radius:99px;background:#fff;color:var(--mute);font:inherit;font-size:13px;cursor:pointer}
+.qnone.on{background:#f2f4f7;color:#111;border-color:#98a2b3}
+#qnote{width:100%;margin-top:10px;font-size:17px;padding:10px;border:2px solid #0f2a44;border-radius:10px;box-sizing:border-box}
 .deskwrap .stickyfoot{position:static;background:none;padding:4px 0}
-.deskwrap #recbox{display:none}
+.deskwrap #recbox,.deskwrap #notewrap,.deskwrap .stickyfoot{display:none}
 .deskwrap #notewrap textarea{min-height:70px}
 </style>
 </head>
@@ -323,7 +332,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-18.14';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-19.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -415,7 +424,7 @@ const isDial = () => S.role === 'rep' && !!S.landlineRep && !isDesk() && getStor
 function toggleDial(){ store('ld_dial', isDial() ? '0' : '1'); if (isDial()) dialSnap(); renderRep(); }
 function dialSnap(){ store('ld_dialq_' + repKey(S.name), JSON.stringify({ids: repQueue().map(l => l.id), i: 0, at: Date.now()})); }
 function dialState(){ try { return JSON.parse(getStore('ld_dialq_' + repKey(S.name)) || 'null'); } catch(e){ return null; } }
-function dialMove(n){ const st = dialState(); if (!st) return; st.i = Math.max(0, Math.min(st.ids.length - 1, st.i + n)); store('ld_dialq_' + repKey(S.name), JSON.stringify(st)); renderRep(); }
+function dialMove(n){ const st = dialState(); if (!st) return; S.dialLead = ''; st.i = Math.max(0, Math.min(st.ids.length - 1, st.i + n)); store('ld_dialq_' + repKey(S.name), JSON.stringify(st)); renderRep(); }
 const SESSION_MIN = 30;
 const sessKey = () => 'ld_sess_' + repKey(S.name);
 function sess(){ try { return JSON.parse(getStore(sessKey()) || 'null'); } catch(e){ return null; } }
@@ -429,6 +438,35 @@ setInterval(() => {
   if (x && sessLeft() === 0 && !x.doneShown) { x.doneShown = true; store(sessKey(), JSON.stringify(x)); try { navigator.vibrate && navigator.vibrate([400, 200, 400]); } catch(e){} S.lastSess = x; store(sessKey(), null); renderRep(); return; }
   if (el && x) { const m = Math.floor(sessLeft() / 60000), sec = Math.floor(sessLeft() / 1000) % 60; el.textContent = m + ':' + String(sec).padStart(2, '0'); }
 }, 1000);
+const QUICK = {hot: ['🔥', 'Hot', 'Send Details', 'Interested: send demo'], warm: ['🌤️', 'Warm', 'Answered - Call later', 'Call again in 2 days'], cold: ['❄️', 'Cold', 'Negative - Other', 'Not interested'], none: ['📵', 'Not responding', 'No Response - Not Picking', 'Try again tomorrow']};
+const QKEYS = ['hot', 'none', 'cold'];
+function quickPanel(){
+  const d = S.draft || {}, q = d.quick || '';
+  return `<div class="qpanel">
+    <div class="qrow">${QKEYS.map((k, i) => `<button class="qbtn q-${k} ${q === k ? 'on' : ''}" onclick="quickPick('${k}')">${isDesk() ? `<kbd>${i + 1}</kbd>` : ''}<span class="qi">${QUICK[k][0]}</span><b>${QUICK[k][1]}</b><small>${QUICK[k][3]}</small></button>`).join('')}</div>
+    ${q ? `<textarea id="qnote" rows="2" placeholder="${QUICK[q][0]} ${QUICK[q][1]}: what did they say? (Enter = save &amp; next)" oninput="S.draft.note=this.value" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();quickSave();}">${esc(d.note || '')}</textarea>
+      <button class="btn primary" style="width:100%;padding:14px;font-size:17px;margin-top:6px" onclick="quickSave()">${isDesk() ? '<kbd>Enter</kbd>' : ''}Save &amp; next →</button>` : ''}
+  </div>`;
+}
+function quickPick(k){
+  const l = lead(S.open); if (!l) return;
+  const d = S.draft;
+  if (d.response !== QUICK[k][2]) pickOpt(QUICK[k][2]);
+  d.quick = k;
+  if (k === 'warm') d.followUp = addDays(2);
+  if (k === 'none') d.followUp = addDays(1);
+  if (isDial()) renderDial(); else renderCards();
+  setTimeout(() => { const t = $('#qnote'); if (t) { t.focus(); t.scrollIntoView({block: 'center'}); } }, 30);
+}
+async function quickSave(){
+  const l = lead(S.open), d = S.draft; if (!l || !d || !d.quick) return toast('Choose Hot, Warm or Cold first', true);
+  if (S.saving) return; S.saving = true;
+  const txt = String(d.note || '').trim(), q = QUICK[d.quick];
+  const save = Object.assign({}, d, {note: q[0] + ' ' + q[1] + (txt ? ' — ' + txt : '')});
+  if (!S.call || S.call.id !== l.id) S.call = {id: l.id, tapped: true, taps: 1, awayMs: 0, hiddenAt: 0};
+  if (isDial()) { const st = dialState(); if (st && st.i < st.ids.length - 1) { st.i++; store('ld_dialq_' + repKey(S.name), JSON.stringify(st)); } S.dialLead = ''; }
+  try { await repSave(l, save); } finally { S.saving = false; }
+}
 function renderDial(){
   const run = sessLeft() > 0;
   if (!run) {
@@ -445,6 +483,7 @@ function renderDial(){
   if (!st || !st.ids.length) { dialSnap(); st = dialState(); }
   const l = st && lead(st.ids[st.i]);
   const x = sess() || {calls: 0};
+  if (l && S.dialLead !== l.id) { S.dialLead = l.id; S.open = l.id; S.draft = newDraft(l); }
   $('#app').innerHTML = `
   <header class="top slim"><div style="flex:1"><div class="hi">⏱ <span id="sesst">${Math.floor(sessLeft() / 60000)}:${String(Math.floor(sessLeft() / 1000) % 60).padStart(2, '0')}</span> left · ${x.calls} call${x.calls === 1 ? '' : 's'}</div>
       <div class="hsub">${st && st.ids.length ? 'Shop ' + (st.i + 1) + ' of ' + st.ids.length : 'no numbers'} · results on the computer</div></div>
@@ -456,12 +495,12 @@ function renderDial(){
         <div class="lname" style="font-size:20px;font-weight:800;color:var(--navy);margin:2px 0 6px">${esc(l.name)}</div>
         <div style="display:flex;align-items:center;justify-content:center;gap:10px">
           <span style="font:800 26px ui-monospace,Menlo,Consolas,monospace">${esc(dialFmt(l.phone))}</span>
-          <a class="btn primary" style="padding:10px 16px;font-size:17px" href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="sessCall()">📞 Call</a>
+          <a class="btn primary" style="padding:10px 16px;font-size:17px" href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="sessCall();onCallTap('${l.id}')">📞 Call</a>
         </div>
         </div>
       ${l.response === 'Final offer sent' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;text-align:left"><b>📞 FINAL CALL</b>: Admin sent the final offer + demo login on WhatsApp. Ask: "Demo dekh liya? 1 week FREE trial, is mahine sirf 2,500 Rs (sirf pehle 10 clients). Aaj start kar dein?"</div>` : ''}
       <div style="text-align:left">${DIAL_SCRIPT}</div>
-      <div class="hint">The computer shows the same shop (check the lead number). After the call, tell the result to the computer, then tap Next.</div>
+      <div class="hint">The computer shows the same shop (check the lead number). After the call, the computer saves Hot / Warm / Cold, then tap Next.</div>
       <div class="stickyfoot" style="display:flex;gap:10px">
         <button class="btn" style="flex:1;padding:16px;font-size:17px" onclick="dialMove(-1)" ${st.i ? '' : 'disabled'}>◀ Previous</button>
         <button class="btn primary" style="flex:2;padding:16px;font-size:19px" onclick="dialMove(1)" ${st.i < st.ids.length - 1 ? '' : 'disabled'}>Next ▶</button>
@@ -774,6 +813,8 @@ function copyNum(){
 const dialFmt = p => { const d = '0' + localDigits(p); return /^03\d{9}$/.test(d) ? d.slice(0, 4) + ' ' + d.slice(4) : /^042\d{8}$/.test(d) ? d.slice(0, 3) + ' ' + d.slice(3, 7) + ' ' + d.slice(7) : d; };
 function renderDeskNum(){
   const el = $('#desknum'), l = lead(S.open); if (!el || !l) return;
+  if (!S.call || S.call.id !== l.id) S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0};
+  if (!S.call.tapped) { S.call.tapped = true; S.call.taps = 1; S.call.deskStart = Date.now(); }   // time on this shop counts as the call
   const c = S.call && S.call.id === l.id ? S.call : null, on = !!(c && c.deskStart);
   const secs = c ? Math.round(((c.awayMs || 0) + (on ? Date.now() - c.deskStart : 0)) / 1000) : 0;
   el.innerHTML = l.phone ? `<div class="bignum"><span class="dn" title="Click to copy" onclick="copyNum()">${esc(dialFmt(l.phone))}</span>
@@ -870,7 +911,7 @@ function renderRep(){
   <div class="${isDesk() ? 'deskwrap' : 'wrap narrow compact'}">
     ${l ? `<div id="leadpane">${leadBody(l)}</div>
       <div class="stickyfoot"><button class="btn primary" id="savebtn" onclick="saveLead(true)">${isDesk() ? '<kbd>Enter</kbd>' : ''}Save & next →</button></div>
-      ${isDesk() ? `<div class="keyhelp"><kbd>Space</kbd> start/stop call · <kbd>1</kbd>–<kbd>8</kbd> result · <kbd>N</kbd> write note · <kbd>T</kbd> tomorrow <kbd>D</kbd> +2 days <kbd>W</kbd> +1 week · <kbd>Enter</kbd> save &amp; next · <kbd>Esc</kbd> leave the note box</div>` : ''}`
+      ${isDesk() ? `<div class="keyhelp"><kbd>1</kbd> Hot · <kbd>2</kbd> Not responding · <kbd>3</kbd> Cold → type the note → <kbd>Enter</kbd> save &amp; next · <kbd>C</kbd> copy number</div>` : ''}`
     : `<div class="box empty"><div style="font-size:40px">🎉</div><b>No more numbers right now</b>
         <div class="hint" style="margin-top:6px">${nextFu ? 'Next follow-ups on ' + fmtDate(nextFu) + '.' : 'Ask admin for new leads.'} Tap ⟳ to check again.</div></div>`}
   </div>`;
@@ -1017,7 +1058,8 @@ function renderCards(){
       ${S.showFu ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
         <input class="in" id="fu" type="date" style="flex:1;min-width:140px" value="${d.followUp}" onchange="S.draft.followUp=this.value;renderCards()">
         <button class="btn sm" onclick="setFu(1)">Tomorrow</button><button class="btn sm" onclick="setFu(3)">+3d</button><button class="btn sm" onclick="setFu(7)">+1w</button><button class="btn sm" onclick="setFu(0,true)">Clear</button></div>` : ''}` : '';
-  if (isDesk() && lr) {
+  if (isDesk() && lr) { box.innerHTML = quickPanel(); refreshSave(); return; }
+  if (false) {
     const all = OPTS.no.concat(OPTS.yes);
     box.innerHTML = `<div class="box"><h4>What happened on the call?</h4>
       <div class="grid2" style="gap:6px 12px">${all.map(([v, ic, t, to], i) => `<button class="opt2 ${d.response === v ? 'on' : ''}" onclick="pickOpt('${v}')">
@@ -1688,11 +1730,12 @@ const DESK_KEYS = [NOPICK, BUSY, WRONG, 'Send Details', 'Negative - No Need', 'N
 document.addEventListener('keydown', e => {
   if (!isDesk() || !S.open || $('#lightbox') || $('#updwall')) return;
   const tag = (e.target && e.target.tagName) || '', typing = /INPUT|TEXTAREA|SELECT/.test(tag);
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !typing)) { e.preventDefault(); if (!e.repeat) saveLead(true); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !typing)) { e.preventDefault(); if (!e.repeat) (S.landlineRep ? quickSave() : saveLead(true)); return; }
   if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) deskTimer(); return; }
+  if (S.landlineRep && /^[1-3]$/.test(k)) { e.preventDefault(); quickPick(QKEYS[Number(k) - 1]); return; }
   if (/^[1-8]$/.test(k)) { e.preventDefault(); const v = DESK_KEYS[Number(k) - 1]; if (S.draft.response !== v) pickOpt(v);
     if (v === 'Negative - Already Using Software') setTimeout(() => { const i = $('#swname'); if (i) i.focus(); }, 50); return; }
   if (k === 'c') { copyNum(); return; }
