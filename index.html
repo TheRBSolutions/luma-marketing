@@ -299,7 +299,8 @@ const WEBSITE_URL = "https://www.youtube.com/watch?v=T0SW-SDtTQg";   // YouTube 
 const API_URL = "https://script.google.com/macros/s/AKfycbyIXLq2uho852EXufu40nFn7O8kPfT92iZwqz1YQfm9dBef-Nl3dRWSE_fhcnGyHsuL/exec";
 const OFFICE_MAP_URL = "https://maps.app.goo.gl/LrQHpRJuZnH7eufj9";   // our Lahore location on Google Maps
 const REG_LINE = "Govt. of Punjab registered business (Reg. No. 2026110030)";
-const WA_TEMPLATE = "Luma ERP vs Khata — farq upar tasveer mein dekhein 👆\n\n🎁 *1 hafta FREE trial*\n🎥 Software demo: {website}\n\nDemo dekh kar humein batayein, we are waiting for your message.\n\n🏢 Hum Lahore based registered company hain:\n✅ The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL;
+const DEMO_LOGIN_LINE = "👉 Aap abhi khud hamara software test kar lein:\nhttps://demo.therbsolutions.com/app\nUsername: demo\nPassword: newpass";
+const WA_TEMPLATE = "🏢 Hum Lahore based registered company hain:\n✅ The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL + "\n\nJaisa call par baat hui, yeh rahi *Luma App* ki details:\n\n📱 Apna poora business mobile ya laptop se manage karein:\n📦 Stock & Inventory (multiple godown aur shops)\n🧾 Sales & Billing / POS\n📒 Udhaar Khata (payment reminder WhatsApp par)\n💰 Accounts & Ledger\n📊 Daily Profit Reports\n🛒 Free online store + 🤖 WhatsApp AI\n\n🎥 Demo video (3 min): {website}\n\n" + DEMO_LOGIN_LINE + "\n\n🎁 *1 hafta FREE trial*\n💰 Waise 5,000 Rs mahana, lekin is mahine *pehle 10 clients ke liye sirf 2,500 Rs*\n\nDemo dekh kar humein batayein, hum aap ke message ka intezar kar rahe hain.";
 const ADMIN_WA_TEMPLATE = "Assalam-o-Alaikum!\n\nI am Rameez Butt, Owner of The RBs Solutions. Hum ap keh demo par kaam kar raheh hai, Insha'Allah, kaal subah ap kouh send kardeh geh demo of our Luma ERP Software.";
 // Per-rep WhatsApp message (key = rep login name in lowercase). Reps not listed use WA_TEMPLATE.
 const AHMED_WA = WA_TEMPLATE;   // same message for everyone now
@@ -332,7 +333,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-19.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-19.11';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -550,17 +551,17 @@ async function finalOffer(id) {
 // First-call script for the SIM-call (landline) reps, shown under the Call button
 const DIAL_SCRIPT = `<div class="script"><b>📞 Call script</b>
 <p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
-<p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma ERP</b> hai, jis se aap apna <b>poora business mobile se bhi</b> easily manage kar sakte hain.
-<b>To agar aap interested hon, to main aap ko iske benefits bataun?</b></div>
+<p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma App</b> hai, jis se aap apna <b>poora business mobile ya laptop se bhi</b> easily manage kar sakte hain.
+<b>Agar aap ke paas 2 minute hon, to main aap ko iske benefits bataun?</b></div>
 <p class="hint">Haan kahein to benefits batayein.</p>
 <p class="hint">Phir printed sheet se: Benefits → Offer → Close.</p></div>`;
 const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
 <p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
-<p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma ERP</b> hai, jis se aap apna <b>poora business mobile se bhi</b> easily manage kar sakte hain.
-<b>To agar aap interested hon, to main aap ko iske benefits bataun?</b></div>
+<p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma App</b> hai, jis se aap apna <b>poora business mobile ya laptop se bhi</b> easily manage kar sakte hain.
+<b>Agar aap ke paas 2 minute hon, to main aap ko iske benefits bataun?</b></div>
 <p class="hint">Haan kahein to benefits batayein.</p>
 <p><b>3. Benefits</b></p><div class="msg"><ul style="margin:0 0 6px 18px;padding:0">
-<li><b>📦 Stock & Inventory:</b> har cheez ka stock live, kam hone par alert, barcode, kai godown / shops ek saath</li>
+<li><b>📦 Stock & Inventory:</b> har cheez ka stock live, kam hone par alert, barcode, multiple godown aur shops ek saath</li>
 <li><b>🧾 Sales & Billing / POS:</b> 1 minute mein bill, print ya WhatsApp par bhejein, discount aur rate list</li>
 <li><b>🛒 Purchase:</b> supplier ke orders aur bills, kis supplier ko kitna dena hai</li>
 <li><b>📒 Udhaar Khata:</b> kis ne kitna dena hai, payment ka reminder WhatsApp par</li>
