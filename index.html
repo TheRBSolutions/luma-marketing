@@ -300,7 +300,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyIXLq2uho852EXufu40nFn
 const OFFICE_MAP_URL = "https://maps.app.goo.gl/LrQHpRJuZnH7eufj9";   // our Lahore location on Google Maps
 const REG_LINE = "Govt. of Punjab registered business (Reg. No. 2026110030)";
 const DEMO_LOGIN_LINE = "👉 Aap abhi khud hamara software test kar lein:\nhttps://demo.therbsolutions.com/app\nUsername: demo\nPassword: newpass";
-const WA_TEMPLATE = "🏢 Hum Lahore based registered company hain:\n✅ The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL + "\n\nJaisa call par baat hui, yeh rahi *Luma App* ki details:\n\n📱 Apna poora business mobile ya laptop se manage karein:\n📦 Stock & Inventory (multiple godown aur shops)\n🧾 Sales & Billing / POS\n📒 Udhaar Khata (payment reminder WhatsApp par)\n💰 Accounts & Ledger\n📊 Daily Profit Reports\n🛒 Free online store + 🤖 WhatsApp AI\n\n🎥 Demo video (3 min): {website}\n\n" + DEMO_LOGIN_LINE + "\n\n🎁 *1 hafta FREE trial*\n💰 Waise 5,000 Rs mahana, lekin is mahine *pehle 10 clients ke liye sirf 2,500 Rs*\n\nDemo dekh kar humein batayein, hum aap ke message ka intezar kar rahe hain.";
+const WA_TEMPLATE = "🎥 *Luma App* — 3 minute video: {website}\n\nJaisa call par baat hui, yeh rahi *Luma App* ki details:\n\n📱 Apna poora business mobile ya laptop se manage karein:\n📦 Stock & Inventory (multiple godown aur shops)\n🧾 Sales & Billing / POS\n📒 Udhaar Khata (payment reminder WhatsApp par)\n💰 Accounts & Ledger\n📊 Daily Profit Reports\n🛒 Free online store + 🤖 WhatsApp AI\n\n" + DEMO_LOGIN_LINE + "\n\n🏢 The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL + "\n\n🎁 *1 hafta FREE trial*\n💰 Waise 5,000 Rs mahana, lekin is mahine *pehle 10 clients ke liye sirf 2,500 Rs*\n\nDemo dekh kar humein batayein, hum aap ke message ka intezar kar rahe hain.";
 const ADMIN_WA_TEMPLATE = "Assalam-o-Alaikum!\n\nI am Rameez Butt, Owner of The RBs Solutions. Hum ap keh demo par kaam kar raheh hai, Insha'Allah, kaal subah ap kouh send kardeh geh demo of our Luma ERP Software.";
 // Per-rep WhatsApp message (key = rep login name in lowercase). Reps not listed use WA_TEMPLATE.
 const AHMED_WA = WA_TEMPLATE;   // same message for everyone now
@@ -308,7 +308,7 @@ const REP_WA_TEMPLATES = { 'ahmed': AHMED_WA, 'ahmed sis': AHMED_WA };
 
 // Commission = 10% of the monthly price of each closed (Won) deal
 // Follow-up messages (Interested leads)
-const OFFER_IMAGE = "offer.jpg";   // image sent FIRST with the details (put the file next to index.html in the repo). "" = no image
+const OFFER_IMAGE = "";   // image sent FIRST with the details (put the file next to index.html in the repo). "" = no image
 const GREETING_WA = "Assalam-o-Alaikum! 👋";   // step 1: opens the chat so it shows at the top of WhatsApp's share list
 const FU_SEEN_WA = "Assalam-o-Alaikum, good morning!\nBas poochna tha, kya phir decide kiya software ke mutaliq?\n\nHum Lahore based company hain:\n✅ The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL;
 // 2nd follow-up (day 3): final call
@@ -333,7 +333,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-22.8';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-22.10';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -1077,7 +1077,7 @@ function leadBody(l){
           ${wa && CALL_VIA_WHATSAPP && !S.landlineRep
             ? `<a class="btn callbtn" target="_blank" href="https://wa.me/${wa}" onclick="onCallTap('${l.id}')">📞 WhatsApp Call</a>`
             : `<a class="btn callbtn sim" ${IN_GAS?'target="_blank"':''} href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="onCallTap('${l.id}')">📞 Call</a>`}` : `<span class="hint">No phone number</span>`}
-        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}">WhatsApp</a>` : ''}
+        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(WA_TEMPLATE.replace('{website}', WEBSITE_URL))}" title="Video + details + demo login + trial">📨 Send details</a> <a class="btn sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}">WhatsApp</a>` : ''}
       </div>`}
       <div id="callstate"></div>
       ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' && !isDesk() ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
