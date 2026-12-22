@@ -333,7 +333,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-22.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-22.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -461,6 +461,53 @@ function quickPick(k){
   if (k === 'none') d.followUp = addDays(1);
   if (isDial()) renderDial(); else renderCards();
   setTimeout(() => { const t = $('#qnote'); if (t) { t.focus(); t.scrollIntoView({block: 'center'}); } }, 30);
+}
+/* ===== 📒 Paper results: calls made from the SIM and written on paper, typed in later ===== */
+function paperOpen(){
+  const o = document.createElement('div'); o.id = 'paperov'; o.className = 'doneov';
+  o.style.cssText = 'background:rgba(15,23,42,.6);align-items:flex-start;overflow:auto;padding:30px 10px';
+  o.innerHTML = `<div class="card" style="max-width:720px;width:100%;margin:auto;text-align:left">
+    <h2 style="margin-top:0">📒 Enter paper results</h2>
+    <div class="hint">One call per line: <b>number</b>, then <b>1</b> Hot · <b>2</b> Not responding · <b>3</b> Cold, then the note (optional).<br>
+    Example:<br><code>0322 9779977 1 wants demo on Monday</code><br><code>03001234567 2</code><br><code>0321-5551234 3 already uses Khata</code></div>
+    <textarea id="papertxt" class="in" rows="12" style="width:100%;margin-top:10px;font:15px ui-monospace,Menlo,Consolas,monospace" placeholder="0322 9779977 1 wants demo"></textarea>
+    <div id="paperres" style="margin-top:8px"></div>
+    <div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" id="paperbtn" style="flex:1;padding:14px" onclick="paperSave()">Save all</button>
+    <button class="btn" onclick="document.getElementById('paperov').remove();renderRep()">Close</button></div></div>`;
+  document.body.appendChild(o); setTimeout(() => $('#papertxt').focus(), 30);
+}
+function paperParse(line){
+  const m = String(line).trim().match(/^([+\d][\d\s\-]{8,17}\d)\s*[,;:\-]?\s*([123]|hot|not|no|none|cold)\b\s*[,;:\-]?\s*(.*)$/i);
+  if (!m) return null;
+  const k = m[2].toLowerCase(), key = (k === '1' || k === 'hot') ? 'hot' : (k === '3' || k === 'cold') ? 'cold' : 'none';
+  return {num: localDigits(m[1]), key, note: m[3].trim()};
+}
+async function paperSave(){
+  const lines = $('#papertxt').value.split('\n').map(x => x.trim()).filter(Boolean);
+  if (!lines.length) return toast('Type at least one line', true);
+  const btn = $('#paperbtn'); btn.disabled = true;
+  const ok = [], bad = [], queued = [];
+  for (const line of lines) {
+    const p = paperParse(line);
+    if (!p) { bad.push(line + ' — could not read (number, then 1/2/3)'); continue; }
+    const l = (S.leads || []).find(x => x.phone && localDigits(x.phone) === p.num);
+    if (!l) { bad.push(line + ' — number not in your list'); continue; }
+    btn.textContent = `Saving ${ok.length + queued.length + 1} of ${lines.length}…`;
+    const q = QUICK[p.key];
+    const d = {response: q[2], note: '📒 ' + q[0] + ' ' + q[1] + (p.note ? ' — ' + p.note : ''), followUp: p.key === 'none' ? addDays(1) : '', picked: ''};
+    const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(), rec: null, proof: null,
+      payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: '', call: null, hasProof: false}};
+    item.payload.opId = item.opId;
+    QUEUE.push(item); saveQueue();
+    const r = await sendItem(item);
+    if (r === 'error') { QUEUE = QUEUE.filter(x => x !== item); saveQueue(); bad.push(line + ' — server refused'); continue; }
+    if (r === 'queued') { applyLocal(l, d); queued.push(l.name); } else ok.push(l.name);
+  }
+  cacheRep();
+  $('#paperres').innerHTML = `<div class="box" style="background:#ecfdf5;border-color:#6ee7b7">✓ Saved <b>${ok.length}</b>${queued.length ? ` · ⏳ <b>${queued.length}</b> kept on this computer (no internet), they upload by themselves` : ''}</div>`
+    + (bad.length ? `<div class="box" style="background:#fef2f2;border-color:#fca5a5;margin-top:6px"><b>Not saved (${bad.length}), fix and Save again:</b><br>${bad.map(esc).join('<br>')}</div>` : '');
+  $('#papertxt').value = bad.map(b => b.split(' — ')[0]).join('\n');
+  btn.disabled = false; btn.textContent = 'Save all';
 }
 async function quickSave(){
   const l = lead(S.open), d = S.draft; if (!l || !d || !d.quick) return toast('Press 1 Hot, 2 Not responding or 3 Cold first', true);
@@ -892,7 +939,7 @@ function renderRep(){
   if (l && S.open !== l.id) { S.open = l.id; S.draft = newDraft(l); resetRec(); }
   if (!l) S.open = null;
   const T = S.myToday || {fresh: S.myCalls || 0, followup: 0, interested: 0};
-  const LR = !!S.landlineRep, TARGET = LR ? LANDLINE_TARGET : DAILY_TARGET;
+  const LR = isLR(), TARGET = LR ? LANDLINE_TARGET : DAILY_TARGET;
   const done = LR ? T.fresh + T.followup + T.interested : T.fresh, n = done + 1, hit = done >= TARGET;
   const pct = Math.min(100, Math.round(done / TARGET * 100));
   const mine = S.leads.filter(x => !String(x.rep).startsWith('→'));
@@ -908,7 +955,7 @@ function renderRep(){
       <div class="bar tg"><i style="width:${pct}%"></i></div>
       ${!LR && T.followup + T.interested ? `<div class="hsub">+ ${T.followup + T.interested} follow-up call${T.followup + T.interested > 1 ? 's' : ''} done today</div>` : ''}
 </div>
-    <div style="white-space:nowrap">${LR ? `<button class="icon" onclick="toggleDesk()" title="Switch layout">${isDesk() ? '📱 Phone view' : '💻 Desk view'}</button>${isDesk() ? '' : '<button class="icon" onclick="toggleDial()" title="Phone only dials, results on the computer">📞 Dial only</button>'}` : ''}<button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div>
+    <div style="white-space:nowrap">${LR ? `<button class="icon" onclick="paperOpen()" title="Calls written on paper">📒 Paper</button><button class="icon" onclick="toggleDesk()" title="Switch layout">${isDesk() ? '📱 Phone view' : '💻 Desk view'}</button>${isDesk() ? '' : '<button class="icon" onclick="toggleDial()" title="Phone only dials, results on the computer">📞 Dial only</button>'}` : ''}<button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div>
       <div class="qsteps">
         <span class="qs ${cur === 'int' ? 'on' : ''} ${intDue ? '' : 'zero'}">⭐ Interested <b>${intDue}</b></span>
         <span class="qs ${cur === 'fu' ? 'on' : ''} ${fuDue ? '' : 'zero'}">🔁 Follow-ups <b>${fuDue}</b></span>
