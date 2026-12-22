@@ -333,7 +333,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-19.11';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-22.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -578,7 +578,11 @@ Yeh <b>Python framework</b> par bana hai, jo <b>international hazaron companies<
 function api(fn, ...args){
   const fail = msg => {
     msg = String(msg || 'Error').replace(/^Error:\s*/,'');
-    if (msg.includes('SESSION_EXPIRED')) { toast('Session expired — please log in again', true); doLogout(true); }
+    if (msg.includes('SESSION_EXPIRED')) {
+      const w = QUEUE.filter(x => S.name && repKey(x.rep) === repKey(S.name)).length;
+      toast(w ? `Internet is back: log in again to upload ${w} saved result${w > 1 ? 's' : ''}` : 'Session expired — please log in again', true);
+      doLogout(true, w ? `📤 ${w} result${w > 1 ? 's are' : ' is'} saved on this device. Log in to upload ${w > 1 ? 'them' : 'it'}.` : undefined);
+    }
     if (msg.includes('APP_OUTDATED')) showUpdate();
     return new Error(msg);
   };
@@ -587,7 +591,7 @@ function api(fn, ...args){
   });
   const netErr = () => { const e = new Error('No internet / server not reachable'); e.net = true; return e; };
   const ctl = window.AbortController ? new AbortController() : null;
-  const timer = ctl && setTimeout(() => ctl.abort(), 90000);   // Apps Script can be slow when busy
+  const timer = ctl && setTimeout(() => ctl.abort(), /^(saveUpdate|ping)$/.test(fn) ? 25000 : 90000);   // a save that hangs on weak internet is kept on the device instead
   return fetch(API_URL, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body:JSON.stringify({fn, args, v: APP_VERSION}), signal: ctl ? ctl.signal : undefined})
     .then(r => Promise.resolve().then(() => r.json()).catch(() => { throw netErr(); }), () => { throw netErr(); })
     .then(j => { if (!j.ok) throw fail(j.error); return j.data; })
@@ -681,7 +685,7 @@ async function load(){
       if (localDay() > d.today) d.today = localDay();   // new day while offline: follow-ups due today still come up
     }
     Object.assign(S, d);
-    if (S.role === 'rep' && !S.offline) cacheRep();
+    if (S.role === 'rep' && !S.offline) { cacheRep(); setTimeout(flushQueue, 500); }   // online again: upload what was saved offline
     if (S.role === 'rep') {   // results saved on this phone but not uploaded yet: apply them so those leads don't reappear
       QUEUE.filter(x => repKey(x.rep) === repKey(S.name)).forEach(x => { const l = lead(x.id); if (l) applyLocal(l, {response: x.payload.response, followUp: x.payload.followUp}); });
     }
@@ -1332,6 +1336,7 @@ async function repSave(l, d){
 }
 /* returns 'ok' | 'queued' (network problem, kept for retry) | 'error' (server refused, shown to the rep) */
 async function sendItem(item){
+  if (!navigator.onLine || S.token === 'offline') { scheduleFlush(); return 'queued'; }   // no internet: keep it here at once, don't wait on a spinner
   try {
     if (item.rec && !item.recDone) {
       const u = await api('uploadRecording', S.token, item.id, item.rec.b64, item.rec.mime, item.opId + 'r');
@@ -1371,6 +1376,12 @@ async function flushQueue(){
   if (!QUEUE.some(x => repKey(x.rep) === repKey(S.name))) toast('✓ All saved results uploaded');
 }
 window.addEventListener('online', () => { if (S.offline && S.token) load().catch(() => {}); flushQueue(); });
+/* Wi-Fi can be connected with no real internet, so 'online' never fires: check quietly every minute */
+setInterval(() => {
+  if (!S.token || S.role !== 'rep' || !navigator.onLine || flushing) return;
+  if (S.offline) api('ping', S.token).then(() => load().catch(() => {})).catch(() => {});
+  else if (QUEUE.some(x => repKey(x.rep) === repKey(S.name))) flushQueue();
+}, 60000);
 function renderSyncBar(){
   const el = $('#syncbar'); if (!el) return;
   const n = QUEUE.filter(x => S.name && repKey(x.rep) === repKey(S.name)).length;
