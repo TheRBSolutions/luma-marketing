@@ -333,7 +333,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-22.7';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-22.8';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -473,8 +473,8 @@ function paperOpen(){
     ${S.role === 'admin' ? `<div style="margin-top:10px">Rep who made the calls: <select id="paperrep" class="in" style="width:auto">${S.reps.filter(r => r.active).map(r => `<option ${repKey(r.name) === 'mushtaq' ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}<option value="">All reps</option></select></div>` : ''}
     <div style="margin-top:10px">Calls made on: <input type="date" id="paperday" class="in" style="width:auto" value="${addDays(-1)}"></div>
     <div class="box" style="margin-top:10px;background:#f8fafc">
-      <b>🔎 Find a shop</b> <span class="hint">type part of the name or number, then tap what happened</span>
-      <input id="papersearch" class="in" style="width:100%;margin-top:6px;font-size:16px" placeholder="e.g. vohra   or   9779977" oninput="paperSearch()">
+      <b>🔎 Find a shop</b> <span class="hint">type part of the name or number, then tap 1 / 2 / 3 — or type <b>vohra 2</b> and press Enter</span>
+      <input id="papersearch" class="in" style="width:100%;margin-top:6px;font-size:16px" placeholder="e.g. vohra   or   9779977   (add 1, 2 or 3 and press Enter to save)" oninput="paperSearch()" onkeydown="paperKey(event)">
       <input id="papernote" class="in" style="width:100%;margin-top:6px" placeholder="Note (optional, saved with the next tap)">
       <div id="paperhits" style="margin-top:6px"></div>
       <div id="paperlog" class="hint" style="margin-top:6px"></div>
@@ -505,20 +505,20 @@ function paperFind(p){
   if (!hits.length) return {why: 'name not found in your list (write the number instead)'};
   return {why: hits.length + ' shops match: ' + hits.slice(0, 4).map(x => x.name + ' ' + dialFmt(x.phone)).join(' / ') + ' (write the number)'};
 }
-const PAPER_BTNS = [['hot', '🔥', 'Interested', 'Send Details', 0], ['busy', '⏳', 'Busy', 'No Response - Busy', 1], ['none', '📵', 'Not picking', 'No Response - Not Picking', 1],
-  ['cold', '❄️', 'Not interested', 'Negative - Other', 0], ['dead', '❌', 'Dead / wrong no.', 'No Response - Wrong Number', 0]];
+const PAPER_BTNS = [['hot', '🔥', 'Interested', 'Send Details', 0], ['none', '📵', 'Not picking / not responding', 'No Response - Not Picking', 1], ['cold', '❄️', 'Cold', 'Negative - Other', 0]];
 function paperPool(){
   const who = S.role === 'admin' ? (($('#paperrep') || {}).value || '') : '';
   return (S.leads || []).filter(x => !who || repKey(x.rep || '') === repKey(who));
 }
 function paperSearch(){
-  const q = ($('#papersearch').value || '').trim(), box = $('#paperhits');
+  const q = ($('#papersearch').value || '').trim().replace(/\s+[123]$/, ''), box = $('#paperhits');
   if (q.length < 2) { box.innerHTML = ''; return; }
   const dq = digits(q), words = normName(q).split(' ').filter(Boolean);
   const hits = paperPool().filter(x => dq.length >= 4 ? localDigits(x.phone || '').includes(dq.replace(/^0+/, '')) : (' ' + normName(x.name) + ' ').includes(' ' + words[0]) && words.every(w => normName(x.name).includes(w))).slice(0, 8);
+  S.paperHits = hits;
   box.innerHTML = hits.length ? hits.map(l => `<div class="box" id="ph_${l.id}" style="margin-top:6px;padding:10px">
       <div><b>${esc(l.name)}</b> · <span style="font-family:ui-monospace,monospace">${esc(dialFmt(l.phone))}</span> <span class="hint">· ${esc(l.status)}${l.response ? ' · ' + esc(l.response) : ''}${S.role === 'admin' ? ' · ' + esc(l.rep || '') : ''}</span></div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${PAPER_BTNS.map(([k, ic, t]) => `<button class="btn sm" onclick="paperOne('${l.id}','${k}')">${ic} ${t}</button>`).join('')}</div></div>`).join('')
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${PAPER_BTNS.map(([k, ic, t], i) => `<button class="btn" style="flex:1;min-width:150px;padding:10px" onclick="paperOne('${l.id}','${k}')"><kbd>${i + 1}</kbd> ${ic} ${t}</button>`).join('')}</div></div>`).join('')
     : '<div class="hint">No shop found in this list.</div>';
 }
 async function paperSend(l, response, label, note, followUp){
@@ -533,6 +533,14 @@ async function paperSend(l, response, label, note, followUp){
   if (r === 'queued') applyLocal(l, d);
   if (S.role === 'rep') cacheRep();
   return r;
+}
+function paperKey(e){
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const m = (e.target.value || '').trim().match(/\s([123])$/), hits = S.paperHits || [];
+  if (!m) return toast('Add 1 (Interested), 2 (Not picking) or 3 (Cold) after the name, then Enter', true);
+  if (hits.length !== 1) return toast(hits.length ? hits.length + ' shops match: type more of the name, or tap the button' : 'No shop found', true);
+  paperOne(hits[0].id, PAPER_BTNS[Number(m[1]) - 1][0]);
 }
 async function paperOne(id, k){
   const l = lead(id), b = PAPER_BTNS.find(x => x[0] === k); if (!l || !b) return;
