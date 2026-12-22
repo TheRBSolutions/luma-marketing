@@ -215,7 +215,7 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 @media(max-width:400px){table.lbt{font-size:12px}table.lbt th{font-size:10px;letter-spacing:0}table.lbt td,table.lbt th{padding:5px 3px}}table.lbt th{font-size:11px;white-space:normal;line-height:1.2;vertical-align:bottom}
 .cp{border:1px solid var(--line);background:#fff;border-radius:6px;padding:1px 5px;font-size:12px;cursor:pointer;vertical-align:middle}
 .cp:hover{background:#eaf1f8}
-.phrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+.phrow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap}
 .tel{font-size:17px;font-weight:800;color:var(--blue);text-decoration:none;white-space:nowrap;padding:6px 0}
 .btn.wa.sm2{flex:0 0 auto;padding:7px 14px;font-size:14px;border-radius:9px}
 .compact .og{padding:9px 10px}
@@ -333,7 +333,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-22.10';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-22.11';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -1077,7 +1077,7 @@ function leadBody(l){
           ${wa && CALL_VIA_WHATSAPP && !S.landlineRep
             ? `<a class="btn callbtn" target="_blank" href="https://wa.me/${wa}" onclick="onCallTap('${l.id}')">📞 WhatsApp Call</a>`
             : `<a class="btn callbtn sim" ${IN_GAS?'target="_blank"':''} href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="onCallTap('${l.id}')">📞 Call</a>`}` : `<span class="hint">No phone number</span>`}
-        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(WA_TEMPLATE.replace('{website}', WEBSITE_URL))}" title="Video + details + demo login + trial">📨 Send details</a> <a class="btn sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}">WhatsApp</a>` : ''}
+        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(WA_TEMPLATE.replace('{website}', WEBSITE_URL))}" title="Video + details + demo login + trial">📨 Send details</a> <a class="btn sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}" title="Your personal note: demo coming tomorrow">💬 My note</a>` : ''}
       </div>`}
       <div id="callstate"></div>
       ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' && !isDesk() ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
