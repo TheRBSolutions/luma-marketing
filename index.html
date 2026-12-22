@@ -333,7 +333,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-22.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-22.7';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -464,46 +464,112 @@ function quickPick(k){
 }
 /* ===== 📒 Paper results: calls made from the SIM and written on paper, typed in later ===== */
 function paperOpen(){
-  const o = document.createElement('div'); o.id = 'paperov'; o.className = 'doneov';
-  o.style.cssText = 'background:rgba(15,23,42,.6);align-items:flex-start;overflow:auto;padding:30px 10px';
-  o.innerHTML = `<div class="card" style="max-width:720px;width:100%;margin:auto;text-align:left">
+  const o = document.createElement('div'); o.id = 'paperov';
+  o.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(15,23,42,.6);overflow:auto;padding:30px 10px';
+  o.innerHTML = `<div style="max-width:720px;width:100%;margin:0 auto;text-align:left;background:#fff;color:#0f172a;border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,.3)">
     <h2 style="margin-top:0">📒 Enter paper results</h2>
-    <div class="hint">One call per line: <b>number</b>, then <b>1</b> Hot · <b>2</b> Not responding · <b>3</b> Cold, then the note (optional).<br>
-    Example:<br><code>0322 9779977 1 wants demo on Monday</code><br><code>03001234567 2</code><br><code>0321-5551234 3 already uses Khata</code></div>
+    <div class="hint">One call per line: <b>shop name or number</b>, then <b>1</b> Hot · <b>2</b> Not responding · <b>3</b> Cold, then the note (optional).<br>
+    Example:<br><code>0322 9779977 1 wants demo on Monday</code><br><code>03001234567 2</code><br><code>Vohra auto 1 send on WhatsApp</code><br><code>Saira Fabrics 3</code></div>
+    ${S.role === 'admin' ? `<div style="margin-top:10px">Rep who made the calls: <select id="paperrep" class="in" style="width:auto">${S.reps.filter(r => r.active).map(r => `<option ${repKey(r.name) === 'mushtaq' ? 'selected' : ''}>${esc(r.name)}</option>`).join('')}<option value="">All reps</option></select></div>` : ''}
+    <div style="margin-top:10px">Calls made on: <input type="date" id="paperday" class="in" style="width:auto" value="${addDays(-1)}"></div>
+    <div class="box" style="margin-top:10px;background:#f8fafc">
+      <b>🔎 Find a shop</b> <span class="hint">type part of the name or number, then tap what happened</span>
+      <input id="papersearch" class="in" style="width:100%;margin-top:6px;font-size:16px" placeholder="e.g. vohra   or   9779977" oninput="paperSearch()">
+      <input id="papernote" class="in" style="width:100%;margin-top:6px" placeholder="Note (optional, saved with the next tap)">
+      <div id="paperhits" style="margin-top:6px"></div>
+      <div id="paperlog" class="hint" style="margin-top:6px"></div>
+    </div>
+    <div class="hint" style="margin-top:12px"><b>Or many at once</b>, one per line:</div>
     <textarea id="papertxt" class="in" rows="12" style="width:100%;margin-top:10px;font:15px ui-monospace,Menlo,Consolas,monospace" placeholder="0322 9779977 1 wants demo"></textarea>
     <div id="paperres" style="margin-top:8px"></div>
     <div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary" id="paperbtn" style="flex:1;padding:14px" onclick="paperSave()">Save all</button>
-    <button class="btn" onclick="document.getElementById('paperov').remove();renderRep()">Close</button></div></div>`;
-  document.body.appendChild(o); setTimeout(() => $('#papertxt').focus(), 30);
+    <button class="btn" onclick="document.getElementById('paperov').remove();if(S.paperDirty&&S.role==='admin'){S.paperDirty=false;load().catch(()=>{})}else renderMain()">Close</button></div></div>`;
+  document.body.appendChild(o); setTimeout(() => $('#papersearch').focus(), 30);
 }
 function paperParse(line){
-  const m = String(line).trim().match(/^([+\d][\d\s\-]{8,17}\d)\s*[,;:\-]?\s*([123]|hot|not|no|none|cold)\b\s*[,;:\-]?\s*(.*)$/i);
+  const t = String(line).trim().replace(/^\d{1,3}\s*[.)\-]\s+/, '');   // drop a serial number like "12." or "12 -"
+  const m = t.match(/^(.+?)\s*[,;:\-]?\s+([123]|hot|not|no|none|cold)\b\s*[,;:\-]?\s*(.*)$/i);
   if (!m) return null;
   const k = m[2].toLowerCase(), key = (k === '1' || k === 'hot') ? 'hot' : (k === '3' || k === 'cold') ? 'cold' : 'none';
-  return {num: localDigits(m[1]), key, note: m[3].trim()};
+  const who = m[1].trim(), isNum = /^[+\d][\d\s\-]{8,17}\d$/.test(who);
+  return {num: isNum ? localDigits(who) : '', name: isNum ? '' : who, key, note: m[3].trim()};
+}
+const normName = v => String(v || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]+/g, ' ').trim();
+function paperFind(p){
+  const who = S.role === 'admin' ? (($('#paperrep') || {}).value || '') : '';
+  const mine = (S.leads || []).filter(x => !who || repKey(x.rep || '') === repKey(who));
+  if (p.num) { const l = mine.find(x => x.phone && localDigits(x.phone) === p.num); return l ? {l} : {why: 'number not in your list'}; }
+  const words = normName(p.name).split(' ').filter(Boolean);
+  const hits = mine.filter(x => { const n = ' ' + normName(x.name) + ' '; return words.every(w => n.includes(' ' + w)); });
+  if (hits.length === 1) return {l: hits[0]};
+  if (!hits.length) return {why: 'name not found in your list (write the number instead)'};
+  return {why: hits.length + ' shops match: ' + hits.slice(0, 4).map(x => x.name + ' ' + dialFmt(x.phone)).join(' / ') + ' (write the number)'};
+}
+const PAPER_BTNS = [['hot', '🔥', 'Interested', 'Send Details', 0], ['busy', '⏳', 'Busy', 'No Response - Busy', 1], ['none', '📵', 'Not picking', 'No Response - Not Picking', 1],
+  ['cold', '❄️', 'Not interested', 'Negative - Other', 0], ['dead', '❌', 'Dead / wrong no.', 'No Response - Wrong Number', 0]];
+function paperPool(){
+  const who = S.role === 'admin' ? (($('#paperrep') || {}).value || '') : '';
+  return (S.leads || []).filter(x => !who || repKey(x.rep || '') === repKey(who));
+}
+function paperSearch(){
+  const q = ($('#papersearch').value || '').trim(), box = $('#paperhits');
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  const dq = digits(q), words = normName(q).split(' ').filter(Boolean);
+  const hits = paperPool().filter(x => dq.length >= 4 ? localDigits(x.phone || '').includes(dq.replace(/^0+/, '')) : (' ' + normName(x.name) + ' ').includes(' ' + words[0]) && words.every(w => normName(x.name).includes(w))).slice(0, 8);
+  box.innerHTML = hits.length ? hits.map(l => `<div class="box" id="ph_${l.id}" style="margin-top:6px;padding:10px">
+      <div><b>${esc(l.name)}</b> · <span style="font-family:ui-monospace,monospace">${esc(dialFmt(l.phone))}</span> <span class="hint">· ${esc(l.status)}${l.response ? ' · ' + esc(l.response) : ''}${S.role === 'admin' ? ' · ' + esc(l.rep || '') : ''}</span></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${PAPER_BTNS.map(([k, ic, t]) => `<button class="btn sm" onclick="paperOne('${l.id}','${k}')">${ic} ${t}</button>`).join('')}</div></div>`).join('')
+    : '<div class="hint">No shop found in this list.</div>';
+}
+async function paperSend(l, response, label, note, followUp){
+  const day = ($('#paperday') || {}).value || '';
+  const d = {response, note: '📒 ' + (day ? fmtDate(day) + ' · ' : '') + label + (note ? ' — ' + note : ''), followUp: followUp || '', picked: ''};
+  const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(), rec: null, proof: null,
+    payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: '', call: null, hasProof: false}};
+  item.payload.opId = item.opId;
+  QUEUE.push(item); saveQueue();
+  const r = await sendItem(item);
+  if (r === 'error' || (r === 'queued' && S.role === 'admin')) { QUEUE = QUEUE.filter(x => x !== item); saveQueue(); return r === 'error' ? 'error' : 'nonet'; }
+  if (r === 'queued') applyLocal(l, d);
+  if (S.role === 'rep') cacheRep();
+  return r;
+}
+async function paperOne(id, k){
+  const l = lead(id), b = PAPER_BTNS.find(x => x[0] === k); if (!l || !b) return;
+  const row = $('#ph_' + id); if (row) row.style.opacity = '.5';
+  const note = ($('#papernote').value || '').trim();
+  const r = await paperSend(l, b[3], b[1] + ' ' + b[2], note, b[4] ? addDays(1) : '');
+  if (r === 'error' || r === 'nonet') { if (row) row.style.opacity = '1'; return toast(r === 'nonet' ? 'No internet, try again' : 'Not saved', true); }
+  $('#papernote').value = '';
+  if (row) row.outerHTML = `<div class="box" style="margin-top:6px;padding:10px;background:#ecfdf5;border-color:#6ee7b7">✓ <b>${esc(l.name)}</b>: ${b[1]} ${b[2]}${r === 'queued' ? ' (kept on this computer, uploads later)' : ''}</div>`;
+  $('#paperlog').innerHTML = `✓ ${esc(l.name)}: ${b[2]}<br>` + $('#paperlog').innerHTML;
+  const sbox = $('#papersearch'); sbox.select(); sbox.focus();
+  S.paperDirty = true;
 }
 async function paperSave(){
   const lines = $('#papertxt').value.split('\n').map(x => x.trim()).filter(Boolean);
   if (!lines.length) return toast('Type at least one line', true);
   const btn = $('#paperbtn'); btn.disabled = true;
+  const day = ($('#paperday') || {}).value || '';
   const ok = [], bad = [], queued = [];
   for (const line of lines) {
     const p = paperParse(line);
-    if (!p) { bad.push(line + ' — could not read (number, then 1/2/3)'); continue; }
-    const l = (S.leads || []).find(x => x.phone && localDigits(x.phone) === p.num);
-    if (!l) { bad.push(line + ' — number not in your list'); continue; }
+    if (!p) { bad.push(line + ' — could not read (shop name or number, then 1/2/3)'); continue; }
+    const f = paperFind(p), l = f.l;
+    if (!l) { bad.push(line + ' — ' + f.why); continue; }
     btn.textContent = `Saving ${ok.length + queued.length + 1} of ${lines.length}…`;
     const q = QUICK[p.key];
-    const d = {response: q[2], note: '📒 ' + q[0] + ' ' + q[1] + (p.note ? ' — ' + p.note : ''), followUp: p.key === 'none' ? addDays(1) : '', picked: ''};
+    const d = {response: q[2], note: '📒 ' + (day ? fmtDate(day) + ' · ' : '') + q[0] + ' ' + q[1] + (p.note ? ' — ' + p.note : ''), followUp: p.key === 'none' ? addDays(1) : '', picked: ''};
     const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(), rec: null, proof: null,
       payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: '', call: null, hasProof: false}};
     item.payload.opId = item.opId;
     QUEUE.push(item); saveQueue();
     const r = await sendItem(item);
     if (r === 'error') { QUEUE = QUEUE.filter(x => x !== item); saveQueue(); bad.push(line + ' — server refused'); continue; }
+    if (r === 'queued' && S.role === 'admin') { QUEUE = QUEUE.filter(x => x !== item); saveQueue(); bad.push(line + ' — no internet, try again'); continue; }
     if (r === 'queued') { applyLocal(l, d); queued.push(l.name); } else ok.push(l.name);
   }
-  cacheRep();
+  if (S.role === 'rep') cacheRep(); else if (ok.length) load().catch(() => {});
   $('#paperres').innerHTML = `<div class="box" style="background:#ecfdf5;border-color:#6ee7b7">✓ Saved <b>${ok.length}</b>${queued.length ? ` · ⏳ <b>${queued.length}</b> kept on this computer (no internet), they upload by themselves` : ''}</div>`
     + (bad.length ? `<div class="box" style="background:#fef2f2;border-color:#fca5a5;margin-top:6px"><b>Not saved (${bad.length}), fix and Save again:</b><br>${bad.map(esc).join('<br>')}</div>` : '');
   $('#papertxt').value = bad.map(b => b.split(' — ')[0]).join('\n');
@@ -1836,7 +1902,7 @@ function renderAdmin(){
   const tabs = [['fu', '🏠 Home' + (remN ? ` <span class="tbadge">${remN}</span>` : '')],['dash','Details'],['leads','All leads'],['shots','📸 Screenshots'],['add','Add leads'],['team','Team']];
   $('#app').innerHTML = `
   <header class="top"><div><div class="hi">Luma ERP Marketing · Admin</div><div class="sub">${S.leads.length} leads · ${S.reps.filter(r=>r.active).length} active reps</div></div>
-    <div style="white-space:nowrap"><button class="icon" onclick="load()">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
+    <div style="white-space:nowrap"><button class="icon" onclick="paperOpen()" title="Calls written on paper">📒 Paper</button><button class="icon" onclick="load()">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
   <div class="tabs">${tabs.map(([k,t]) => `<button class="tab ${S.tab===k?'on':''}" onclick="S.tab='${k}';renderAdmin()">${t}</button>`).join('')}</div>
   <div class="wrap" id="pane"></div>`;
   ({fu:paneHome, dash:paneDash, leads:paneLeads, shots:paneShots, add:paneAdd, team:paneTeam})[S.tab]();
