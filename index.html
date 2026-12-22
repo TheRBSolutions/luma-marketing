@@ -333,7 +333,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-22.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-22.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -417,11 +417,11 @@ async function pinHash(name, pin){
         return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); } catch(e){ return ''; }
 }
 const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const isDesk = () => S.role === 'rep' && !!S.landlineRep && (getStore('ld_desk') !== null ? getStore('ld_desk') === '1' : window.innerWidth >= 900);
+const isDesk = () => S.role === 'rep' && isLR() && (getStore('ld_desk') !== null ? getStore('ld_desk') === '1' : window.innerWidth >= 900);
 function toggleDesk(){ store('ld_desk', isDesk() ? '0' : '1'); store('ld_dial', '0'); renderRep(); }
 /* Dial-only (phone of a SIM rep): the phone only dials, results + notes are typed on the computer.
    The list is a snapshot kept on the phone, so it keeps working without internet. */
-const isDial = () => S.role === 'rep' && !!S.landlineRep && !isDesk() && getStore('ld_dial') === '1';
+const isDial = () => S.role === 'rep' && isLR() && !isDesk() && getStore('ld_dial') === '1';
 function toggleDial(){ store('ld_dial', isDial() ? '0' : '1'); if (isDial()) dialSnap(); renderRep(); }
 function dialSnap(){ store('ld_dialq_' + repKey(S.name), JSON.stringify({ids: repQueue().map(l => l.id), i: 0, at: Date.now()})); }
 function dialState(){ try { return JSON.parse(getStore('ld_dialq_' + repKey(S.name)) || 'null'); } catch(e){ return null; } }
@@ -441,6 +441,9 @@ setInterval(() => {
 }, 1000);
 const QUICK = {hot: ['🔥', 'Hot', 'Send Details', 'Interested: send demo'], warm: ['🌤️', 'Warm', 'Answered - Call later', 'Call again in 2 days'], cold: ['❄️', 'Cold', 'Negative - Other', 'Not interested'], none: ['📵', 'Not responding', 'No Response - Not Picking', 'Try again tomorrow']};
 const QKEYS = ['hot', 'none', 'cold'];
+/* landline / desk reps get the 3 quick buttons; the name check also covers a list saved by an older version */
+const LR_NAMES = ['mushtaq', 'iqra'];
+function isLR(){ return !!S.landlineRep || LR_NAMES.includes(String(S.name || '').trim().toLowerCase()); }
 function quickPanel(){
   const d = S.draft || {}, q = d.quick || '';
   return `<div class="qpanel">
@@ -460,7 +463,7 @@ function quickPick(k){
   setTimeout(() => { const t = $('#qnote'); if (t) { t.focus(); t.scrollIntoView({block: 'center'}); } }, 30);
 }
 async function quickSave(){
-  const l = lead(S.open), d = S.draft; if (!l || !d || !d.quick) return toast('Choose Hot, Warm or Cold first', true);
+  const l = lead(S.open), d = S.draft; if (!l || !d || !d.quick) return toast('Press 1 Hot, 2 Not responding or 3 Cold first', true);
   if (S.saving) return; S.saving = true;
   const txt = String(d.note || '').trim(), q = QUICK[d.quick];
   const save = Object.assign({}, d, {note: q[0] + ' ' + q[1] + (txt ? ' — ' + txt : '')});
@@ -1031,7 +1034,7 @@ function renderCards(){
   if (mode !== 'std') { renderFollowCards(box, mode); return; }
   const d = S.draft, g = d.group;
   const side = d.side || (d.response === LATER ? 'yes' : g === 'noresp' ? 'no' : g ? 'yes' : '');
-  const lr = S.landlineRep;
+  const lr = isLR();
   const OPTS = lr ? {   // Mushtaq (landline team): simple list, normal phone calls, text notes
     no:  [[NOPICK, '📵', 'No answer / switched off', 'Try again tomorrow'],
           [BUSY,   '⏳', 'Busy / call later', 'Pick a date below'],
@@ -1742,12 +1745,12 @@ const DESK_KEYS = [NOPICK, BUSY, WRONG, 'Send Details', 'Negative - No Need', 'N
 document.addEventListener('keydown', e => {
   if (!isDesk() || !S.open || $('#lightbox') || $('#updwall')) return;
   const tag = (e.target && e.target.tagName) || '', typing = /INPUT|TEXTAREA|SELECT/.test(tag);
-  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !typing)) { e.preventDefault(); if (!e.repeat) (S.landlineRep ? quickSave() : saveLead(true)); return; }
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey || !typing)) { e.preventDefault(); if (!e.repeat) (isLR() ? quickSave() : saveLead(true)); return; }
   if (typing) { if (e.key === 'Escape') e.target.blur(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) deskTimer(); return; }
-  if (S.landlineRep && /^[1-3]$/.test(k)) { e.preventDefault(); quickPick(QKEYS[Number(k) - 1]); return; }
+  if (isLR() && /^[1-3]$/.test(k)) { e.preventDefault(); quickPick(QKEYS[Number(k) - 1]); return; }
   if (/^[1-8]$/.test(k)) { e.preventDefault(); const v = DESK_KEYS[Number(k) - 1]; if (S.draft.response !== v) pickOpt(v);
     if (v === 'Negative - Already Using Software') setTimeout(() => { const i = $('#swname'); if (i) i.focus(); }, 50); return; }
   if (k === 'c') { copyNum(); return; }
