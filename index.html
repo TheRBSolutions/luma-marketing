@@ -5,6 +5,12 @@
 <base target="_top">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1f3b57">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 :root{--navy:#1f3b57;--navy2:#2b5279;--bg:#f3f5f8;--card:#fff;--ink:#16202c;--mute:#667085;--line:#e3e8ef;
 --green:#15803d;--amber:#b45309;--red:#b91c1c;--blue:#1d4ed8;--gray:#475467;--wa:#128c4a}
@@ -333,7 +339,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-22.11';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-23.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -405,14 +411,43 @@ function getStore(k){ try{ return localStorage.getItem(k); }catch(e){ return nul
 const IN_GAS = !!(window.google && google.script && google.script.run);
 /* offline: the page itself is kept by sw.js, the rep's lead list is kept here */
 if ('serviceWorker' in navigator && !IN_GAS && location.protocol === 'https:') { try { navigator.serviceWorker.register('sw.js'); } catch(e){} }
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch(e){}   // phone must not delete the saved app + list
 const cacheKey = n => 'ld_cache_' + String(n || '').trim().toLowerCase();
+function cacheAdmin(d){
+  if (!S.name) return;
+  try { localStorage.setItem(cacheKey(S.name), JSON.stringify({at: Date.now(), data: Object.assign({}, d, {name: S.name, role: 'admin'})})); } catch(e){}
+}
 function cacheRep(){
   if (S.role !== 'rep' || !S.name) return;
   const keep = {leads:S.leads, responses:S.responses, statuses:S.statuses, today:S.today, board:S.board, myCalls:S.myCalls, myToday:S.myToday, landlineRep:S.landlineRep, name:S.name, role:S.role};
   try { localStorage.setItem(cacheKey(S.name), JSON.stringify({at: Date.now(), data: keep})); } catch(e){}
 }
 function cachedRep(n){ try { return JSON.parse(localStorage.getItem(cacheKey(n)) || 'null'); } catch(e){ return null; } }
+function sha256hex(str){   // fallback where crypto.subtle is missing (plain http)
+  const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+  const b = Array.from(new TextEncoder().encode(str)), l = b.length * 8;
+  b.push(0x80); while (b.length % 64 !== 56) b.push(0);
+  for (let i = 7; i >= 0; i--) b.push(i > 3 ? 0 : (l >>> (i * 8)) & 255);
+  let H=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+  const r = (x, n) => (x >>> n) | (x << (32 - n));
+  for (let o = 0; o < b.length; o += 64) {
+    const w = [];
+    for (let i = 0; i < 64; i++) {
+      if (i < 16) w[i] = (b[o+i*4] << 24) | (b[o+i*4+1] << 16) | (b[o+i*4+2] << 8) | b[o+i*4+3];
+      else { const s0 = r(w[i-15],7) ^ r(w[i-15],18) ^ (w[i-15] >>> 3), s1 = r(w[i-2],17) ^ r(w[i-2],19) ^ (w[i-2] >>> 10); w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0; }
+    }
+    let [a,bb,c,d,e,f,g,h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + (r(e,6) ^ r(e,11) ^ r(e,25)) + ((e & f) ^ (~e & g)) + K[i] + w[i]) | 0;
+      const t2 = ((r(a,2) ^ r(a,13) ^ r(a,22)) + ((a & bb) ^ (a & c) ^ (bb & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = bb; bb = a; a = (t1 + t2) | 0;
+    }
+    H = H.map((x, i) => (x + [a,bb,c,d,e,f,g,h][i]) | 0);
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
 async function pinHash(name, pin){
+  if (!(window.crypto && crypto.subtle)) { try { return sha256hex('luma|' + String(name).trim().toLowerCase() + '|' + pin); } catch(e){ return ''; } }
   try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('luma|' + String(name).trim().toLowerCase() + '|' + pin));
         return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); } catch(e){ return ''; }
 }
@@ -757,10 +792,10 @@ async function doLogin(){
       const c = e.net ? cachedRep(name) : null, h = await pinHash(name, pin);
       if (!c || !h || getStore('ld_ph_' + String(name).trim().toLowerCase()) !== h) throw e.net ? new Error('No internet. Offline login works only on a computer/phone where you logged in before.') : e;
       const old = JSON.parse(getStore('ld_tok_' + String(name).trim().toLowerCase()) || 'null') || {};
-      r = {token: old.token || 'offline', role: 'rep', name: c.data.name};
+      r = {token: old.token || 'offline', role: c.data.role || 'rep', name: c.data.name};
       toast('📴 Offline login: working from your saved list');
     }
-    if (r.role === 'rep' && r.token !== 'offline') {
+    if (r.token !== 'offline') {
       store('ld_ph_' + String(name).trim().toLowerCase(), await pinHash(name, pin));
       store('ld_tok_' + String(name).trim().toLowerCase(), JSON.stringify({token: r.token}));
     }
@@ -800,22 +835,35 @@ async function load(){
   prefetchOffer();
   busy(true);
   try {
-    let d;
-    try { d = await api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token); S.offline = false; }
-    catch(e){
-      const c = S.role === 'rep' && e.net ? cachedRep(S.name) : null;
-      if (!c) throw e;
-      d = c.data; S.offline = c.at;
-      if (localDay() > d.today) d.today = localDay();   // new day while offline: follow-ups due today still come up
-    }
-    Object.assign(S, d);
-    if (S.role === 'rep' && !S.offline) { cacheRep(); setTimeout(flushQueue, 500); }   // online again: upload what was saved offline
-    if (S.role === 'rep') {   // results saved on this phone but not uploaded yet: apply them so those leads don't reappear
-      QUEUE.filter(x => repKey(x.rep) === repKey(S.name)).forEach(x => { const l = lead(x.id); if (l) applyLocal(l, {response: x.payload.response, followUp: x.payload.followUp}); });
-    }
-    if (!S.repFilter) S.repFilter = S.leads.some(isDue) ? 'due' : 'todo';
-    renderMain();
+    const c0 = S.name ? cachedRep(S.name) : null;
+    const saved = c0 && c0.data && (c0.data.role || 'rep') === S.role ? c0 : null;
+    const fetchP = api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token);
+    let d = null;
+    if (saved) {   // weak or no internet: open with the list saved on this device after 6 s at most
+      const r = await Promise.race([fetchP.then(x => ({x}), e => ({e})), new Promise(res => setTimeout(() => res({slow: 1}), navigator.onLine ? 6000 : 0))]);
+      if (r.x) d = r.x;
+      else if (r.e && !r.e.net) throw r.e;
+    } else d = await fetchP;
+    if (d) { applyData(d, false); return; }
+    const c = JSON.parse(JSON.stringify(saved.data));
+    S.offline = saved.at;
+    if (localDay() > c.today) c.today = localDay();   // new day while offline: follow-ups due today still come up
+    applyData(c, true);
+    fetchP.then(x => { if (S.token) { applyData(x, false, true); toast('🌐 Internet is back: list updated'); } }).catch(() => {});
   } catch(e){ if (!S.leads || !S.leads.length) throw e; toast(e.message, true); } finally { busy(false); }
+}
+function applyData(d, fromSaved, late){
+  Object.assign(S, d);
+  if (!fromSaved) {
+    S.offline = false; S.netDown = false;
+    if (S.role === 'rep') { cacheRep(); setTimeout(flushQueue, 500); }   // online again: upload what was saved offline
+    else cacheAdmin(d);
+  }
+  if (S.role === 'rep') {   // results saved on this phone but not uploaded yet: apply them so those leads don't reappear
+    QUEUE.filter(x => repKey(x.rep) === repKey(S.name)).forEach(x => { const l = lead(x.id); if (l) applyLocal(l, {response: x.payload.response, followUp: x.payload.followUp}); });
+  }
+  if (!S.repFilter) S.repFilter = S.leads.some(isDue) ? 'due' : 'todo';
+  if (!late || !S.open) renderMain();   // a late update never closes the shop the rep is on
 }
 function replaceLead(u){ const i = S.leads.findIndex(l => l.id === u.id); if (i > -1) S.leads[i] = u; else S.leads.push(u); }
 
@@ -1077,7 +1125,7 @@ function leadBody(l){
           ${wa && CALL_VIA_WHATSAPP && !S.landlineRep
             ? `<a class="btn callbtn" target="_blank" href="https://wa.me/${wa}" onclick="onCallTap('${l.id}')">📞 WhatsApp Call</a>`
             : `<a class="btn callbtn sim" ${IN_GAS?'target="_blank"':''} href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="onCallTap('${l.id}')">📞 Call</a>`}` : `<span class="hint">No phone number</span>`}
-        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(WA_TEMPLATE.replace('{website}', WEBSITE_URL))}" title="Video + details + demo login + trial">📨 Send details</a> <a class="btn sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}" title="Your personal note: demo coming tomorrow">💬 My note</a>` : ''}
+        ${admin && wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(WA_TEMPLATE.replace('{website}', WEBSITE_URL))}" title="Video + details + demo login + trial. Sets your 🔔 reminder for 2 days later" onclick="detailsSent('${l.id}')">📨 Send details</a> <a class="btn sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${msg}" title="Your personal note: demo coming tomorrow">💬 My note</a>` : ''}
       </div>`}
       <div id="callstate"></div>
       ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' && !isDesk() ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
@@ -1459,8 +1507,8 @@ async function repSave(l, d){
   if (rush) showRush(S.rushN);
 }
 /* returns 'ok' | 'queued' (network problem, kept for retry) | 'error' (server refused, shown to the rep) */
-async function sendItem(item){
-  if (!navigator.onLine || S.token === 'offline') { scheduleFlush(); return 'queued'; }   // no internet: keep it here at once, don't wait on a spinner
+async function sendItem(item, tryNow){
+  if (!navigator.onLine || S.token === 'offline' || (!tryNow && (S.offline || S.netDown))) { scheduleFlush(); return 'queued'; }   // no internet: keep it here at once, don't wait on a spinner
   try {
     if (item.rec && !item.recDone) {
       const u = await api('uploadRecording', S.token, item.id, item.rec.b64, item.rec.mime, item.opId + 'r');
@@ -1474,7 +1522,7 @@ async function sendItem(item){
     QUEUE = QUEUE.filter(x => x.opId !== item.opId); saveQueue();
     return 'ok';
   } catch(e){
-    if (e.net) { scheduleFlush(); return 'queued'; }
+    if (e.net) { S.netDown = true; scheduleFlush(); return 'queued'; }
     if (String(e.message).includes('SESSION_EXPIRED')) return 'queued';
     toast('Not saved: ' + e.message, true);
     return 'error';
@@ -1488,7 +1536,8 @@ async function flushQueue(){
   if (!mine.length) return renderSyncBar();
   flushing = true; renderSyncBar();
   for (const item of mine) {
-    const r = await sendItem(item);
+    const r = await sendItem(item, true);
+    if (r === 'ok') S.netDown = false;
     if (r === 'ok' && item.id === S.open) {   // the lead on screen was already saved earlier — don't show it again
       resetRec(); S.open = null; renderRep(); window.scrollTo(0, 0);
       toast('That shop was already saved earlier — moved to the next one');
@@ -1503,7 +1552,7 @@ window.addEventListener('online', () => { if (S.offline && S.token) load().catch
 /* Wi-Fi can be connected with no real internet, so 'online' never fires: check quietly every minute */
 setInterval(() => {
   if (!S.token || S.role !== 'rep' || !navigator.onLine || flushing) return;
-  if (S.offline) api('ping', S.token).then(() => load().catch(() => {})).catch(() => {});
+  if (S.offline || S.netDown) api('ping', S.token).then(() => { S.netDown = false; if (S.offline) load().catch(() => {}); else flushQueue(); }).catch(() => {});
   else if (QUEUE.some(x => repKey(x.rep) === repKey(S.name))) flushQueue();
 }, 60000);
 function renderSyncBar(){
@@ -1658,6 +1707,7 @@ function fuHTML(){
         <div style="white-space:nowrap">${wa ? `<a class="btn sm wa" target="_blank" href="https://wa.me/${wa}">WhatsApp</a> ${offerSent(l) ? `<button class="btn sm primary" style="background:#b45309;border-color:#b45309" onclick="finalCall('${l.id}')">📞 Final call</button>` : `<button class="btn sm primary" onclick="finalOffer('${l.id}')">📨 Final offer</button>`}<button class="btn sm" title="Change demo username/password" onclick="demoLogin(true)">🔑</button> ` : ''}<a class="btn sm" href="tel:${digits(l.phone)}">Call</a></div></div>
       ${lastLine(l) ? `<div class="fulast">${esc(lastLine(l))}</div>` : ''}
       ${l.adminNote ? `<div class="funote">📝 ${esc(l.adminNote)}</div>` : ''}
+      ${l.adminReminder && l.adminReminder <= t ? afuBox(l) : ''}
       ${l.recordings && l.recordings.length ? `<div class="furem"><button class="btn sm" onclick="fuVoice('${l.id}','${l.recordings[l.recordings.length - 1].id}', this)">▶ Rep's voice note (${esc(l.recordings[l.recordings.length - 1].by || '')} · ${esc(l.recordings[l.recordings.length - 1].at || '')})</button><span id="fuv_${l.id}"></span></div>` : ''}
       <div class="furem">
         <input type="date" class="in" id="fud_${l.id}" value="${esc(l.adminReminder)}">
@@ -1729,6 +1779,61 @@ function paneHome(){
   </div>
   <h3 class="fug" style="margin-top:18px">⭐ My follow-ups</h3>
   ${fuHTML()}`;
+}
+/* ===== Guided admin follow-up: seen / not seen → suggested message → next reminder (24h, then 48h, then stop) ===== */
+const AFU_MSG = {
+  seen: [
+    "Assalam-o-Alaikum! Umeed hai aap ne Luma App ki details dekh li hongi. Koi sawal ho to bataiye, chahein to main 5 minute mein phone par demo samjha deta hoon. 🙂",
+    "Assalam-o-Alaikum! Ek choti si baat: Luma mein udhaar wale customers ko WhatsApp par khud reminder chala jata hai, paisa jaldi wapas aata hai. 1 hafta FREE try kar ke dekhein? Setup hum free kar denge.",
+    "Assalam-o-Alaikum! Aap ka 1 hafta FREE trial abhi bhi available hai, aur is mahine 2,500 Rs wala offer bhi. Jab bhi chahein, bas 'Haan' likh dein. Shukriya! 🙏"],
+  notseen: [
+    "Assalam-o-Alaikum! Humne Luma App ka 3 minute ka video bheja tha, waqt mile to zaroor dekhein 👇\n{website}\n— The RBs Solutions, Lahore",
+    "Assalam-o-Alaikum! Shayad message miss ho gaya ho. Luma App (stock, udhaar, billing) ka 3 minute video:\n{website}\n🎁 1 hafta FREE trial",
+    "Assalam-o-Alaikum! Aakhri reminder: Luma App ka FREE trial abhi bhi available hai.\n{website}\nJab chahein reply kar dein. Shukriya!"]
+};
+const AFU_NEXT = [1, 2, 30];   // days until the next check after step 1, 2, 3 (24h, 48h, then a month later)
+const afuStep = l => Math.min(2, (String(l.notes || '').match(/AFU·/g) || []).length);
+function afuBox(l){
+  const st = afuStep(l), pick = (S.afu || {})[l.id];
+  const head = `<div class="hint"><b>👀 Check ${st + 1} of 3:</b> open their WhatsApp chat. Did they see the last message (✓✓ blue)?</div>`;
+  const btns = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+      <button class="btn sm ${pick === 'seen' ? 'primary' : ''}" onclick="afuPick('${l.id}','seen')">✓✓ Seen, no reply</button>
+      <button class="btn sm ${pick === 'notseen' ? 'primary' : ''}" onclick="afuPick('${l.id}','notseen')">✓ Not seen</button>
+      <button class="btn sm" onclick="afuEnd('${l.id}','replied')">💬 They replied</button>
+      <button class="btn sm" onclick="afuEnd('${l.id}','no')">❄️ Not interested</button></div>`;
+  let body = '';
+  if (pick) {
+    const msg = AFU_MSG[pick][st].replace('{website}', WEBSITE_URL), wa = waNum(l.phone), nd = AFU_NEXT[st];
+    body = `<div class="box" style="margin-top:8px;background:#f8fafc;white-space:pre-wrap">${esc(msg)}</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
+        ${wa ? `<a class="btn sm wa" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(msg)}" onclick="S.afuSent=S.afuSent||{};S.afuSent['${l.id}']=1">📨 Send this on WhatsApp</a>` : ''}
+        <button class="btn sm primary" onclick="afuDone('${l.id}')">✓ Sent — next check ${nd === 30 ? 'in 1 month' : nd === 1 ? 'in 24 hours' : 'in 48 hours'}</button></div>
+      ${st === 0 && pick === 'seen' ? '<div class="hint" style="margin-top:4px">Tip: if you have 2 minutes, a short call works better than a message.</div>' : ''}`;
+  }
+  return `<div class="furem" style="display:block;border-top:1px dashed #cbd5e1;padding-top:8px">${head}${btns}${body}</div>`;
+}
+function afuPick(id, k){ S.afu = S.afu || {}; S.afu[id] = k; paneHome(); }
+async function afuDone(id){
+  const l = lead(id), k = (S.afu || {})[id]; if (!l || !k) return;
+  const st = afuStep(l), nd = AFU_NEXT[st];
+  const note = `AFU·${st + 1} ${k === 'seen' ? '✓✓ seen, no reply' : '✓ not seen'} → follow-up message sent` + (nd === 30 ? '. 3 checks done: next try in a month.' : '');
+  try { replaceLead(await api('setAdminReminder', S.token, id, addDays(nd), note, false)); delete S.afu[id]; toast('🔔 Next check ' + fmtDate(addDays(nd))); paneHome(); }
+  catch(e){ toast(e.message, true); }
+}
+async function afuEnd(id, how){
+  const l = lead(id); if (!l) return;
+  try {
+    if (how === 'no') await api('saveUpdate', S.token, id, {response: 'Negative - Other', note: '❄️ Not interested (after WhatsApp follow-up)', opId: uid()});
+    replaceLead(await api('setAdminReminder', S.token, id, '', how === 'no' ? 'AFU end: not interested' : 'AFU end: 💬 they replied, talk to them', true));
+    if (how === 'no') { const u = lead(id); if (u) u.status = 'Lost'; }
+    toast(how === 'no' ? 'Marked Lost, reminder cleared' : 'Reminder cleared: reply to them now'); paneHome();
+  } catch(e){ toast(e.message, true); }
+}
+/* Admin sent the details: remind me in 2 days to check ✓✓ / reply (the gentle follow-up plan) */
+function detailsSent(id){
+  const l = lead(id); if (!l || (l.adminReminder && l.adminReminder > S.today)) return;
+  api('setAdminReminder', S.token, id, addDays(2), '📨 Details sent on WhatsApp. Day 2: check ✓✓ seen / reply → short call. Day 4: one helpful message. Day 7: last "trial still open" message, then stop.', false)
+    .then(u => { replaceLead(u); toast('🔔 Reminder set for ' + fmtDate(addDays(2))); }).catch(() => {});
 }
 async function saveRem(id, done){
   const date = done ? '' : $('#fud_' + id).value, note = $('#fun_' + id).value.trim();
