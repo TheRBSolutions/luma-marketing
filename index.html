@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-23.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-23.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -455,12 +455,12 @@ async function pinHash(name, pin){
         return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); } catch(e){ return ''; }
 }
 const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const isDesk = () => S.role === 'rep' && isLR() && (getStore('ld_desk') !== null ? getStore('ld_desk') === '1' : true);
-const isTouch = () => window.innerWidth < 900 || !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // phone: tap Call, no keyboard
+const isDesk = () => S.role === 'rep' && isLR() && (getStore('ld_desk') !== null ? getStore('ld_desk') === '1' : !isTouch());
+function isTouch(){ return window.innerWidth < 600 || !!(window.matchMedia && matchMedia('(pointer: coarse)').matches); }   // phone: tap Call, no keyboard
 function toggleDesk(){ store('ld_desk', isDesk() ? '0' : '1'); store('ld_dial', '0'); renderRep(); }
 /* Dial-only (phone of a SIM rep): the phone only dials, results + notes are typed on the computer.
    The list is a snapshot kept on the phone, so it keeps working without internet. */
-const isDial = () => S.role === 'rep' && isLR() && !isDesk() && getStore('ld_dial') === '1';
+const isDial = () => S.role === 'rep' && isLR() && !isDesk() && (getStore('ld_dial') !== null ? getStore('ld_dial') === '1' : isTouch());
 function toggleDial(){ store('ld_dial', isDial() ? '0' : '1'); if (isDial()) dialSnap(); renderRep(); }
 function dialSnap(){ store('ld_dialq_' + repKey(S.name), JSON.stringify({ids: repQueue().map(l => l.id), i: 0, at: Date.now()})); }
 function dialState(){ try { return JSON.parse(getStore('ld_dialq_' + repKey(S.name)) || 'null'); } catch(e){ return null; } }
@@ -659,7 +659,7 @@ function renderDial(){
         <div class="lname" style="font-size:20px;font-weight:800;color:var(--navy);margin:2px 0 6px">${esc(l.name)}</div>
         <div style="display:flex;align-items:center;justify-content:center;gap:10px">
           <span style="font:800 26px ui-monospace,Menlo,Consolas,monospace">${esc(dialFmt(l.phone))}</span>
-          <a class="btn primary" style="padding:10px 16px;font-size:17px" href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="sessCall();onCallTap('${l.id}')">📞 Call</a>
+          <a class="btn primary" style="padding:10px 16px;font-size:17px" href="tel:${digits(l.phone).replace(/^92/,'+92')}" onclick="sessCall();onCallTap('${l.id}');S.dialCalled='${l.id}';setTimeout(renderDial,300)">📞 Call</a>
         </div>
         </div>
       ${l.response === 'Final offer sent' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;text-align:left"><b>📞 FINAL CALL</b>: Admin sent the final offer + demo login on WhatsApp. Ask: "Demo dekh liya? 1 week FREE trial, is mahine sirf 2,500 Rs (sirf pehle 10 clients). Aaj start kar dein?"</div>` : ''}
@@ -667,7 +667,8 @@ function renderDial(){
       <div class="hint">The computer shows the same shop (check the lead number). After the call, the computer saves Hot / Warm / Cold, then tap Next.</div>
       <div class="stickyfoot" style="display:flex;gap:10px">
         <button class="btn" style="flex:1;padding:16px;font-size:17px" onclick="dialMove(-1)" ${st.i ? '' : 'disabled'}>◀ Previous</button>
-        <button class="btn primary" style="flex:2;padding:16px;font-size:19px" onclick="dialMove(1)" ${st.i < st.ids.length - 1 ? '' : 'disabled'}>Next ▶</button>
+        ${S.dialCalled === l.id ? `<button class="btn primary" style="flex:2;padding:16px;font-size:19px" onclick="dialMove(1)" ${st.i < st.ids.length - 1 ? '' : 'disabled'}>Next ▶</button>`
+          : '<div class="hint" style="flex:2;align-self:center;font-size:16px">Tap <b>📞 Call</b> first, then <b>Next</b> appears.</div>'}
       </div>`
     : '<div class="box empty"><b>No numbers in the list</b></div>'}
     <div style="margin-top:14px"><button class="btn sm" onclick="dialSnap();load().catch(()=>renderRep())">⟳ New list${S.offline ? ' (needs internet)' : ''}</button></div>
