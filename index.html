@@ -271,6 +271,9 @@ table.lbt{font-size:13px}table.lbt td,table.lbt th{padding:6px 4px}
 .bignum .dn{font:800 44px/1.1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:2px;cursor:pointer;user-select:all}
 .bignum .btn{background:#fff;color:#0f2a44;border-color:#fff}
 .bignum .btn.on{background:#16a34a;color:#fff;border-color:#16a34a}
+.bignum a.btn.call{background:#16a34a;color:#fff;border-color:#16a34a;text-decoration:none;font-size:20px;padding:12px 22px}
+@media (max-width:600px){.bignum .dn{font-size:34px;letter-spacing:1px}.bignum{gap:10px;padding:14px 10px}}
+body.touch kbd,body.touch .keyhelp{display:none}
 .calltimer{text-align:center;font-size:15px;margin:4px 0 10px;color:var(--mute)}
 .calltimer b{color:#16a34a;font-size:18px}
 kbd{display:inline-block;min-width:20px;padding:1px 6px;margin-right:8px;border:1px solid #c8d1dc;border-bottom-width:2px;border-radius:6px;background:#f6f8fa;font:700 13px ui-monospace,Menlo,Consolas,monospace;color:#344054;text-align:center}
@@ -339,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-23.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-23.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -452,7 +455,8 @@ async function pinHash(name, pin){
         return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); } catch(e){ return ''; }
 }
 const localDay = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const isDesk = () => S.role === 'rep' && isLR() && (getStore('ld_desk') !== null ? getStore('ld_desk') === '1' : window.innerWidth >= 900);
+const isDesk = () => S.role === 'rep' && isLR() && (getStore('ld_desk') !== null ? getStore('ld_desk') === '1' : true);
+const isTouch = () => window.innerWidth < 900 || !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);   // phone: tap Call, no keyboard
 function toggleDesk(){ store('ld_desk', isDesk() ? '0' : '1'); store('ld_dial', '0'); renderRep(); }
 /* Dial-only (phone of a SIM rep): the phone only dials, results + notes are typed on the computer.
    The list is a snapshot kept on the phone, so it keeps working without internet. */
@@ -991,13 +995,16 @@ const dialFmt = p => { const d = '0' + localDigits(p); return /^03\d{9}$/.test(d
 function renderDeskNum(){
   const el = $('#desknum'), l = lead(S.open); if (!el || !l) return;
   if (!S.call || S.call.id !== l.id) S.call = {id:l.id, tapped:false, taps:0, awayMs:0, hiddenAt:0};
-  if (!S.call.tapped) { S.call.tapped = true; S.call.taps = 1; S.call.deskStart = Date.now(); }   // time on this shop counts as the call
+  const touch = isTouch();
+  document.body.classList.toggle('touch', touch);
+  if (!S.call.tapped && !touch) { S.call.tapped = true; S.call.taps = 1; S.call.deskStart = Date.now(); }   // computer: time on this shop counts as the call
   const c = S.call && S.call.id === l.id ? S.call : null, on = !!(c && c.deskStart);
   const secs = c ? Math.round(((c.awayMs || 0) + (on ? Date.now() - c.deskStart : 0)) / 1000) : 0;
   el.innerHTML = l.phone ? `<div class="bignum"><span class="dn" title="Click to copy" onclick="copyNum()">${esc(dialFmt(l.phone))}</span>
       <button class="btn" onclick="copyNum()"><kbd>C</kbd>Copy</button>
-      <button class="btn ${on ? 'on' : ''}" onclick="deskTimer()"><kbd>Space</kbd>${on ? '⏹ Call ended' : (c && c.tapped ? '▶ Call again' : '▶ Start call')}</button></div>
-    <div class="calltimer">${on ? `📞 On the call: <b>${fmtSecs(secs)}</b> · press <kbd>Space</kbd> when it ends` : c && c.tapped ? `✓ Call time: <b>${fmtSecs(secs)}</b> · now press the result number` : 'Dial this number on your phone, then press <kbd>Space</kbd>'}</div>`
+      ${touch && !on ? `<a class="btn call" href="tel:0${esc(localDigits(l.phone))}" onclick="deskTimer()">📞 ${c && c.tapped ? 'Call again' : 'Call'}</a>`
+        : `<button class="btn ${on ? 'on' : ''}" onclick="deskTimer()"><kbd>Space</kbd>${on ? '⏹ Call ended' : (c && c.tapped ? '▶ Call again' : '▶ Start call')}</button>`}</div>
+    <div class="calltimer">${touch && !(c && c.tapped) ? 'Tap <b>📞 Call</b> first, then choose the result.' : touch && on ? `📞 On the call: <b>${fmtSecs(secs)}</b> · tap <b>Call ended</b> when it ends` : on ? `📞 On the call: <b>${fmtSecs(secs)}</b> · press <kbd>Space</kbd> when it ends` : c && c.tapped ? `✓ Call time: <b>${fmtSecs(secs)}</b> · now press the result number` : 'Dial this number on your phone, then press <kbd>Space</kbd>'}</div>`
     : '<div class="hint" style="text-align:center">No phone number</div>';
 }
 setInterval(() => { if (S.call && S.call.deskStart && $('#desknum')) renderDeskNum(); }, 1000);
@@ -1235,7 +1242,9 @@ function renderCards(){
       ${S.showFu ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">
         <input class="in" id="fu" type="date" style="flex:1;min-width:140px" value="${d.followUp}" onchange="S.draft.followUp=this.value;renderCards()">
         <button class="btn sm" onclick="setFu(1)">Tomorrow</button><button class="btn sm" onclick="setFu(3)">+3d</button><button class="btn sm" onclick="setFu(7)">+1w</button><button class="btn sm" onclick="setFu(0,true)">Clear</button></div>` : ''}` : '';
-  if (isDesk() && lr) { box.innerHTML = quickPanel(); refreshSave(); return; }
+  if (isDesk() && lr) {
+    if (isTouch() && !(S.call && S.call.id === S.open && S.call.tapped)) { box.innerHTML = ''; refreshSave(); return; }   // phone: results only after Call
+    box.innerHTML = quickPanel(); refreshSave(); return; }
   if (false) {
     const all = OPTS.no.concat(OPTS.yes);
     box.innerHTML = `<div class="box"><h4>What happened on the call?</h4>
