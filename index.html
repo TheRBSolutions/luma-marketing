@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-24.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-24.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -847,7 +847,7 @@ async function load(){
     const fetchP = api(S.role === 'admin' ? 'getAdminData' : 'getRepData', S.token);
     let d = null;
     if (saved) {   // weak or no internet: open with the list saved on this device after 6 s at most
-      const r = await Promise.race([fetchP.then(x => ({x}), e => ({e})), new Promise(res => setTimeout(() => res({slow: 1}), navigator.onLine ? 6000 : 0))]);
+      const r = await Promise.race([fetchP.then(x => ({x}), e => ({e})), new Promise(res => setTimeout(() => res({slow: 1}), navigator.onLine ? 10000 : 0))]);
       if (r.x) d = r.x;
       else if (r.e && !r.e.net) throw r.e;
     } else d = await fetchP;
@@ -870,7 +870,13 @@ function applyData(d, fromSaved, late){
     QUEUE.filter(x => repKey(x.rep) === repKey(S.name)).forEach(x => { const l = lead(x.id); if (l) applyLocal(l, {response: x.payload.response, followUp: x.payload.followUp}); });
   }
   if (!S.repFilter) S.repFilter = S.leads.some(isDue) ? 'due' : 'todo';
-  if (!late || !S.open) renderMain();   // a late update never closes the shop the rep is on
+  if (late && S.role === 'rep') {
+    // fresh list arrived after the saved one was shown: use it, unless the rep is already on a call or picked a result
+    if (isDial()) { const st = dialState(), x = sess() || {calls: 0}; if (!st || (st.i === 0 && !x.calls)) { dialSnap(); S.dialLead = ''; } }
+    const onCall = S.call && S.call.id === S.open && S.call.tapped && Date.now() - (S.call.tapAt || S.call.deskStart || 0) > 30000;   // talking for 30 s+: don't move
+    if (!onCall && !(S.draft && S.draft.response)) S.open = null;
+  }
+  if (!late || !S.open || S.role === 'rep') renderMain();
 }
 function replaceLead(u){ const i = S.leads.findIndex(l => l.id === u.id); if (i > -1) S.leads[i] = u; else S.leads.push(u); }
 
