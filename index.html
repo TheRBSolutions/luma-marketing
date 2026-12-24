@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-23.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-24.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -564,7 +564,7 @@ async function paperSend(l, response, label, note, followUp){
   const day = ($('#paperday') || {}).value || '';
   const d = {response, note: '📒 ' + (day ? fmtDate(day) + ' · ' : '') + label + (note ? ' — ' + note : ''), followUp: followUp || '', picked: ''};
   const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(), rec: null, proof: null,
-    payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: '', call: null, hasProof: false}};
+    payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: '', call: null, hasProof: false, callDay: day}};
   item.payload.opId = item.opId;
   QUEUE.push(item); saveQueue();
   const r = await sendItem(item);
@@ -608,7 +608,7 @@ async function paperSave(){
     const q = QUICK[p.key];
     const d = {response: q[2], note: '📒 ' + (day ? fmtDate(day) + ' · ' : '') + q[0] + ' ' + q[1] + (p.note ? ' — ' + p.note : ''), followUp: p.key === 'none' ? addDays(1) : '', picked: ''};
     const item = {opId: uid(), rep: S.name, id: l.id, name: l.name, ts: Date.now(), rec: null, proof: null,
-      payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: '', call: null, hasProof: false}};
+      payload: {response: d.response, note: d.note, followUp: d.followUp, pickedBy: '', call: null, hasProof: false, callDay: day}};
     item.payload.opId = item.opId;
     QUEUE.push(item); saveQueue();
     const r = await sendItem(item);
@@ -1022,13 +1022,15 @@ function matchQ(l, q){ q = q.trim().toLowerCase(); if (!q) return true;
   return [l.name, l.phone, l.category, l.address, l.id, l.rep, l.updatedBy, l.passedFrom, l.notes].join(' ').toLowerCase().includes(q); }
 
 /* ===== Rep view: one lead at a time ===== */
+const isVisit = l => String(l.task || '').indexOf('visit') === 0 && !DONE_ST.includes(l.status);
 function repQueue(){
   const mine = l => !l.rep || repKey(l.rep) === repKey(S.name);
-  const due = S.leads.filter(l => mine(l) && isDue(l))
+  const visits = S.leads.filter(l => mine(l) && isVisit(l)).sort((a, b) => String(a.task).localeCompare(String(b.task)));   // 📍 first task: call for a visit
+  const due = S.leads.filter(l => mine(l) && !isVisit(l) && isDue(l))
     .sort((a,b) => (b.response === 'Final offer sent') - (a.response === 'Final offer sent')   // final offer sent by Admin: call these first
       || (b.status === 'Interested') - (a.status === 'Interested') || a.followUp.localeCompare(b.followUp));   // then interested, then other follow-ups
-  const fresh = S.leads.filter(l => mine(l) && l.status === 'New' && !isDue(l)).sort((a,b) => b.reviews - a.reviews);
-  const q = due.concat(fresh);
+  const fresh = S.leads.filter(l => mine(l) && !isVisit(l) && l.status === 'New' && !isDue(l)).sort((a,b) => b.reviews - a.reviews);
+  const q = visits.concat(due, fresh);
   return q;
 }
 function boardHTML(){
@@ -1076,7 +1078,8 @@ function renderRep(){
   const fuDue = mine.filter(x => x.status === 'Follow-up' && isDue(x)).length;
   const intDue = mine.filter(x => x.status === 'Interested' && isDue(x)).length;
   const newLeft = mine.filter(x => x.status === 'New').length;
-  const cur = !l ? '' : (l.status === 'Interested' ? 'int' : l.status === 'New' && !isDue(l) ? 'new' : 'fu');
+  const visitN = mine.filter(isVisit).length;
+  const cur = !l ? '' : isVisit(l) ? 'visit' : (l.status === 'Interested' ? 'int' : l.status === 'New' && !isDue(l) ? 'new' : 'fu');
   const nextFu = S.leads.filter(x => x.followUp && !DONE_ST.includes(x.status) && x.followUp > S.today).map(x => x.followUp).sort()[0];
   $('#app').innerHTML = `
   <header class="top slim"><div style="flex:1">
@@ -1087,6 +1090,7 @@ function renderRep(){
 </div>
     <div style="white-space:nowrap">${LR ? `<button class="icon" onclick="paperOpen()" title="Calls written on paper">📒 Paper</button><button class="icon" onclick="toggleDesk()" title="Switch layout">${isDesk() ? '📱 Phone view' : '💻 Desk view'}</button>${isDesk() ? '' : '<button class="icon" onclick="toggleDial()" title="Phone only dials, results on the computer">📞 Dial only</button>'}` : ''}<button class="icon" onclick="load()" title="Refresh">⟳</button><button class="icon" onclick="doLogout()">Logout</button></div>
       <div class="qsteps">
+        ${visitN ? `<span class="qs ${cur === 'visit' ? 'on' : ''}" style="background:#7c3aed;color:#fff">📍 Visit calls <b>${visitN}</b></span>` : ''}
         <span class="qs ${cur === 'int' ? 'on' : ''} ${intDue ? '' : 'zero'}">⭐ Interested <b>${intDue}</b></span>
         <span class="qs ${cur === 'fu' ? 'on' : ''} ${fuDue ? '' : 'zero'}">🔁 Follow-ups <b>${fuDue}</b></span>
         <span class="qs ${cur === 'new' ? 'on' : ''}">🆕 New${SHOW_LEADS_LEFT ? ` <b>${newLeft}</b>` : ''}</span>
@@ -1137,6 +1141,9 @@ function leadBody(l){
       </div>`}
       <div id="callstate"></div>
       ${S.role === 'rep' && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' && !isDesk() ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
+      ${isVisit(l) && S.role === 'rep' ? `<div class="passed" style="background:#f5f3ff;border-color:#c4b5fd;color:#4c1d95"><div style="font-size:1.15em;font-weight:700">📍 CALL FOR A VISIT · first task today</div>
+        <div>Salam, ${esc(cap(S.name))} TheRBSolutions se. Aap ne Luma ERP (hisaab-kitaab software) mein interest dikhaya tha. Hamari team aap ki shop par aa kar 10 minute mein free demo dikha sakti hai. <b>Kis din aur kis waqt aana theek rahega?</b></div>
+        <div class="hint" style="margin-top:4px"><b>1 Hot</b> = visit agreed: write the day + time in the note · <b>2</b> = not picking (stays on the list) · <b>3 Cold</b> = no visit${l.passedFrom ? ' · first called by ' + esc(cap(l.passedFrom)) : ''}</div></div>` : ''}
       ${l.response === 'Final offer sent' && S.role === 'rep' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46"><div style="font-size:1.15em;font-weight:700">📞 FINAL CALL: call this one first</div>
         Admin ne WhatsApp par final offer + demo login bhej diya hai.<br>
         <b>Kahein:</b> "Assalam-o-Alaikum! Aap ki Miss se ERP software ki baat hui thi? Rameez Butt sahab ne bhi aap ko kal software ki details send ki thi. Actually, ek to hum aap ka <b>free online store</b> bhi bana sakte hain. Doosra, hamare ERP se aap apna <b>business easily manage</b> kar sakte hain: is mein sab kuch hai, <b>sales, purchase, stock, billing, accounts</b>. Aur <b>WhatsApp ke saath AI</b> hai: jo poochein ge, foran jawab mile ga. Special promotion hai: <b>1 week FREE trial</b>, aur pehla mahina <b>sirf 2,500 Rs</b>, phir 5,000 Rs only."<br>
