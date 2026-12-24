@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-24.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-24.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -663,7 +663,9 @@ function renderDial(){
         </div>
         </div>
       ${l.response === 'Final offer sent' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46;text-align:left"><b>📞 FINAL CALL</b>: Admin sent the final offer + demo login on WhatsApp. Ask: "Demo dekh liya? 1 week FREE trial, is mahine sirf 2,500 Rs (sirf pehle 10 clients). Aaj start kar dein?"</div>` : ''}
-      <div style="text-align:left">${DIAL_SCRIPT}</div>
+      ${isVisit(l) ? `<div class="passed" style="background:#f5f3ff;border-color:#c4b5fd;color:#4c1d95;text-align:left"><b>📍 CALL FOR A VISIT</b> · first task today<br>
+        Salam, TheRBSolutions se. Aap ne Luma ERP mein interest dikhaya tha. Hamari team aap ki shop par aa kar 10 minute mein free demo dikha sakti hai. <b>Kis din aur kis waqt aana theek rahega?</b>
+        <div class="hint" style="margin-top:4px">Write the day + time; the computer saves it as Hot.</div></div>` : `<div style="text-align:left">${DIAL_SCRIPT}</div>`}
       <div class="hint">The computer shows the same shop (check the lead number). After the call, the computer saves Hot / Warm / Cold, then tap Next.</div>
       <div class="stickyfoot" style="display:flex;gap:10px">
         <button class="btn" style="flex:1;padding:16px;font-size:17px" onclick="dialMove(-1)" ${st.i ? '' : 'disabled'}>◀ Previous</button>
