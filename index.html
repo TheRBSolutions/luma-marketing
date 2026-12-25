@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-25.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-25.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -1039,6 +1039,7 @@ const AREAS = [
   ['brandreth', 'Brandreth Rd', /brandreth|gawalmandi|naulakha|ram gali/i],
   ['hall', 'Hall Road', /hall r/i],
   ['badami', 'Badami Bagh', /badami|mahboob|data nagar|bilal ganj/i],
+  ['nila', 'Nila Gumbad', /nila gumbad|neela gumbad|nila gunbad/i],
   ['lahore', 'Other Lahore', /lahore|lower mall|lake road|los rd|^[fghj][789][2-9cfghjmpqrvwx]{2}\+/i]];
 function areaOf(l){
   const a = String(l.address || '') + ' ' + String(l.source || '').replace(/google maps - /i, '');
@@ -2268,12 +2269,13 @@ function parseBulk(txt){
   if (H.some(h => h.includes('business'))) {
     const find = (...ks) => H.findIndex(h => ks.some(k => h === k || h.startsWith(k)));
     map = {name:find('business name','business','name'), category:find('category'), phone:find('phone number','phone','mobile'),
-      address:find('address / location','address','location'), rating:find('rating'), reviews:find('reviews'), snippet:find('review snippet','snippet')};
+      address:find('address / location','address','location'), rating:find('rating'), reviews:find('reviews'), snippet:find('review snippet','snippet'),
+      rep:find('assigned to','assigned','rep')};
     rows = rows.slice(1);
   }
   const g = (r,k) => map[k] > -1 ? String(r[map[k]] || '').trim() : '';
   return rows.map(r => ({name:g(r,'name'), category:g(r,'category'), phone:g(r,'phone'), address:g(r,'address'),
-    rating:g(r,'rating'), reviews:g(r,'reviews'), snippet:g(r,'snippet'), source:'Bulk import'})).filter(o => o.name);
+    rating:g(r,'rating'), reviews:g(r,'reviews'), snippet:g(r,'snippet'), rep:map.rep > -1 ? g(r,'rep').toLowerCase() : '', source:'Bulk import'})).filter(o => o.name);
 }
 function previewBulk(){
   const r = parseBulk($('#bulkTxt').value), el = $('#bulkPrev');
