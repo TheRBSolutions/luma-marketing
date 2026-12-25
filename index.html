@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-24.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-25.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -631,6 +631,7 @@ async function quickSave(){
   if (isDial()) { const st = dialState(); if (st && st.i < st.ids.length - 1) { st.i++; store('ld_dialq_' + repKey(S.name), JSON.stringify(st)); } S.dialLead = ''; }
   try { await repSave(l, save); } finally { S.saving = false; }
 }
+const SKIP_OK = ['iqra'];   // these reps can tap Next without calling (to skip numbers)
 function renderDial(){
   const run = sessLeft() > 0;
   if (!run) {
@@ -655,7 +656,7 @@ function renderDial(){
   ${S.offline ? '<div class="offbar">📴 No internet: the list on this phone still works. Keep dialing.</div>' : ''}
   <div class="wrap narrow" style="text-align:center">
     ${l ? `<div class="box" style="padding:12px 12px 10px;margin-bottom:8px">
-        <div class="hint" style="margin:0">Lead ${esc(l.id)} · ${esc(l.category || '')}${l.passedFrom ? ' · ' + esc(l.passedFrom.split(' · ')[0]) : ''}</div>
+        <div class="hint" style="margin:0">📍 ${esc(areaName(areaOf(l)))} · Lead ${esc(l.id)} · ${esc(l.category || '')}${l.passedFrom ? ' · ' + esc(l.passedFrom.split(' · ')[0]) : ''}</div>
         <div class="lname" style="font-size:20px;font-weight:800;color:var(--navy);margin:2px 0 6px">${esc(l.name)}</div>
         <div style="display:flex;align-items:center;justify-content:center;gap:10px">
           <span style="font:800 26px ui-monospace,Menlo,Consolas,monospace">${esc(dialFmt(l.phone))}</span>
@@ -669,7 +670,7 @@ function renderDial(){
       <div class="hint">The computer shows the same shop (check the lead number). After the call, the computer saves Hot / Warm / Cold, then tap Next.</div>
       <div class="stickyfoot" style="display:flex;gap:10px">
         <button class="btn" style="flex:1;padding:16px;font-size:17px" onclick="dialMove(-1)" ${st.i ? '' : 'disabled'}>◀ Previous</button>
-        ${S.dialCalled === l.id ? `<button class="btn primary" style="flex:2;padding:16px;font-size:19px" onclick="dialMove(1)" ${st.i < st.ids.length - 1 ? '' : 'disabled'}>Next ▶</button>`
+        ${S.dialCalled === l.id || SKIP_OK.includes(repKey(S.name)) ? `<button class="btn primary" style="flex:2;padding:16px;font-size:19px" onclick="dialMove(1)" ${st.i < st.ids.length - 1 ? '' : 'disabled'}>Next ▶</button>`
           : '<div class="hint" style="flex:2;align-self:center;font-size:16px">Tap <b>📞 Call</b> first, then <b>Next</b> appears.</div>'}
       </div>`
     : '<div class="box empty"><b>No numbers in the list</b></div>'}
@@ -1029,6 +1030,25 @@ function matchQ(l, q){ q = q.trim().toLowerCase(); if (!q) return true;
   if (qd.length >= 5 && localDigits(l.phone).includes(qd)) return true;
   return [l.name, l.phone, l.category, l.address, l.id, l.rep, l.updatedBy, l.passedFrom, l.notes].join(' ').toLowerCase().includes(q); }
 
+/* ===== Areas: call one market at a time, so the shops that say yes can be visited the same day ===== */
+const AREAS = [
+  ['akbari', 'Akbari Mandi', /akbari|circular|tung|tang ba|azad bazar|lal haveli|yasrab|yathrib|gur mandi|nohrian|kucha|mochi|^h8h/i],
+  ['urdu', 'Urdu Bazar', /urdu bazar|kabeer|anarkali|alkarim|al-kareem|al kareem|ghazni|habib plaza|^h8f/i],
+  ['mcleod', 'McLeod Road', /mcleod|nicholson|laxmi|garhi shahu|^h8c/i],
+  ['azam', 'Azam / Shah Alam', /azam|kotwali|shah ?alam|shahalmi|ainak|kashmir block|baba cent/i],
+  ['brandreth', 'Brandreth Rd', /brandreth|gawalmandi|naulakha|ram gali/i],
+  ['hall', 'Hall Road', /hall r/i],
+  ['badami', 'Badami Bagh', /badami|mahboob|data nagar|bilal ganj/i],
+  ['lahore', 'Other Lahore', /lahore|lower mall|lake road|los rd|^[fghj][789][2-9cfghjmpqrvwx]{2}\+/i]];
+function areaOf(l){
+  const a = String(l.address || '') + ' ' + String(l.source || '').replace(/google maps - /i, '');
+  for (let i = 0; i < AREAS.length; i++) if (AREAS[i][2].test(a.trim())) return AREAS[i][0];
+  return 'out';   // outside Lahore or no address: phone/WhatsApp only, called last
+}
+const areaName = k => (AREAS.find(a => a[0] === k) || [k, k === 'out' ? 'Outside / unknown' : k])[1];
+const areaRank = k => { const pick = getStore('ld_area_' + repKey(S.name)) || ''; if (pick && k === pick) return -1; const i = AREAS.findIndex(a => a[0] === k); return i < 0 ? 99 : i; };
+function setArea(k){ store('ld_area_' + repKey(S.name), getStore('ld_area_' + repKey(S.name)) === k ? '' : k); S.open = null; if (isDial()) { dialSnap(); S.dialLead = ''; } renderMain(); }
+
 /* ===== Rep view: one lead at a time ===== */
 const isVisit = l => String(l.task || '').indexOf('visit') === 0 && !DONE_ST.includes(l.status);
 function repQueue(){
@@ -1038,8 +1058,21 @@ function repQueue(){
     .sort((a,b) => (b.response === 'Final offer sent') - (a.response === 'Final offer sent')   // final offer sent by Admin: call these first
       || (b.status === 'Interested') - (a.status === 'Interested') || a.followUp.localeCompare(b.followUp));   // then interested, then other follow-ups
   const fresh = S.leads.filter(l => mine(l) && !isVisit(l) && l.status === 'New' && !isDue(l)).sort((a,b) => b.reviews - a.reviews);
-  const q = visits.concat(due, fresh);
-  return q;
+  // inside each group: today's chosen area first, then market by market (stable: keeps the order above inside an area)
+  const byArea = arr => arr.map((l, i) => [l, i]).sort((x, y) => areaRank(areaOf(x[0])) - areaRank(areaOf(y[0])) || x[1] - y[1]).map(x => x[0]);
+  const all = byArea(visits).concat(byArea(due), byArea(fresh));
+  const pick = getStore('ld_area_' + repKey(S.name)) || '';
+  if (!pick) return all;
+  return all.filter(l => areaOf(l) === pick).concat(all.filter(l => areaOf(l) !== pick));   // today's area: all its shops first
+}
+function areaChips(mine){
+  const open = mine.filter(l => !DONE_ST.includes(l.status));
+  const n = {}; open.forEach(l => { const k = areaOf(l); n[k] = (n[k] || 0) + 1; });
+  const pick = getStore('ld_area_' + repKey(S.name)) || '';
+  const keys = AREAS.map(a => a[0]).concat('out').filter(k => n[k]);
+  if (keys.length < 2) return '';
+  return `<div class="qsteps" style="margin-top:6px"><span class="hint" style="color:#cbd5e1;align-self:center">📍 Today's area:</span>` +
+    keys.map(k => `<span class="qs ${pick === k ? 'on' : ''}" style="cursor:pointer" onclick="setArea('${k}')">${esc(areaName(k))} <b>${n[k]}</b></span>`).join('') + '</div>';
 }
 function boardHTML(){
   const B = (S.board || []).slice().sort((a, b) => b.closed - a.closed || b.interested - a.interested || b.today - a.today);
@@ -1102,7 +1135,7 @@ function renderRep(){
         <span class="qs ${cur === 'int' ? 'on' : ''} ${intDue ? '' : 'zero'}">⭐ Interested <b>${intDue}</b></span>
         <span class="qs ${cur === 'fu' ? 'on' : ''} ${fuDue ? '' : 'zero'}">🔁 Follow-ups <b>${fuDue}</b></span>
         <span class="qs ${cur === 'new' ? 'on' : ''}">🆕 New${SHOW_LEADS_LEFT ? ` <b>${newLeft}</b>` : ''}</span>
-      </div></header>
+      </div>${areaChips(mine)}</header>
   <div id="syncbar"></div>
   ${S.offline ? `<div class="offbar">📴 <b>No internet</b>: working from your list saved at ${new Date(S.offline).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}. Keep calling: results are saved on this computer and upload by themselves when the internet is back.</div>` : ''}
   <div class="${isDesk() ? 'deskwrap' : 'wrap narrow compact'}">
@@ -1138,7 +1171,7 @@ function leadBody(l){
     ${l.notes ? `<div class="box"><h4>History</h4><div class="hist">${esc(l.notes)}</div></div>` : ''}`;
   return `
     <div class="box leadcard">
-      <div class="r1"><div style="min-width:0">${S.role === 'rep' && isDesk() ? `<div class="hint">Lead ${esc(l.id)}</div>` : ''}<div class="lname">${esc(l.name)}${admin ? ' ' + cpBtn(l.name,'Name') : ''}</div><div class="hint">${esc(l.category)}${admin && l.phone ? ' · ' + esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : ''}</div></div>
+      <div class="r1"><div style="min-width:0">${S.role === 'rep' && isDesk() ? `<div class="hint">📍 <b>${esc(areaName(areaOf(l)))}</b> · Lead ${esc(l.id)}</div>` : ''}<div class="lname">${esc(l.name)}${admin ? ' ' + cpBtn(l.name,'Name') : ''}</div><div class="hint">${esc(l.category)}${admin && l.phone ? ' · ' + esc(l.phone) + ' ' + cpBtn(l.phone,'Number') : ''}</div></div>
         ${isDue(l) ? '<span class="badge st-Lost">Follow-up due</span>' : badge(l.status)}</div>
       ${S.role === 'rep' && isDesk() ? '<div id="desknum"></div>' : `<div class="phrow">
         ${l.phone ? `<span class="telnum">${esc(l.phone)}</span>
