@@ -480,6 +480,9 @@ setInterval(() => {
 }, 1000);
 const QUICK = {hot: ['🔥', 'Hot', 'Send Details', 'Interested: send demo'], warm: ['🌤️', 'Warm', 'Answered - Call later', 'Call again in 2 days'], cold: ['❄️', 'Cold', 'Negative - Other', 'Not interested'], none: ['📵', 'Not responding', 'No Response - Not Picking', 'Try again tomorrow']};
 const QKEYS = ['hot', 'none', 'cold'];
+const NR_SUBS = [['📞', 'Busy', 'No Response - Busy'], ['📴', 'Off', 'No Response - Switched Off']];   // after 'Not responding': which one
+function nrSub(i){ const d = S.draft; if (!d) return; d.response = NR_SUBS[i][2]; d.nrPicked = true; d.followUp = addDays(1); if (isDial()) renderDial(); else renderCards();
+  setTimeout(() => { const t = $('#qnote'); if (t) { t.focus(); t.scrollIntoView({block: 'center'}); } }, 30); }
 /* landline / desk reps get the 3 quick buttons; the name check also covers a list saved by an older version */
 const LR_NAMES = ['mushtaq', 'iqra'];
 function isLR(){ return !!S.landlineRep || LR_NAMES.includes(String(S.name || '').trim().toLowerCase()); }
@@ -487,7 +490,8 @@ function quickPanel(){
   const d = S.draft || {}, q = d.quick || '';
   return `<div class="qpanel">
     <div class="qrow">${QKEYS.map((k, i) => `<button class="qbtn q-${k} ${q === k ? 'on' : ''}" onclick="quickPick('${k}')">${isDesk() ? `<kbd>${i + 1}</kbd>` : ''}<span class="qi">${QUICK[k][0]}</span><b>${QUICK[k][1]}</b><small>${QUICK[k][3]}</small></button>`).join('')}</div>
-    ${q ? `<textarea id="qnote" rows="2" placeholder="${QUICK[q][0]} ${QUICK[q][1]}: what did they say? (Enter = save &amp; next)" oninput="S.draft.note=this.value" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();quickSave();}">${esc(d.note || '')}</textarea>
+    ${q === 'none' ? `<div class="qrow" style="margin-top:6px">${NR_SUBS.map((x, i) => `<button class="qbtn q-none ${d.response === x[2] ? 'on' : ''}" onclick="nrSub(${i})">${isDesk() ? `<kbd>${i + 1}</kbd>` : ''}<span class="qi">${x[0]}</span><b>${x[1]}</b></button>`).join('')}</div>` : ''}
+    ${q && (q !== 'none' || d.nrPicked) ? `<textarea id="qnote" rows="2" placeholder="${QUICK[q][0]} ${QUICK[q][1]}: what did they say? (Enter = save &amp; next)" oninput="S.draft.note=this.value" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();quickSave();}">${esc(d.note || '')}</textarea>
       <button class="btn primary" style="width:100%;padding:14px;font-size:17px;margin-top:6px" onclick="quickSave()">${isDesk() ? '<kbd>Enter</kbd>' : ''}Save &amp; next →</button>` : ''}
   </div>`;
 }
@@ -495,7 +499,7 @@ function quickPick(k){
   const l = lead(S.open); if (!l) return;
   const d = S.draft;
   if (d.response !== QUICK[k][2]) pickOpt(QUICK[k][2]);
-  d.quick = k;
+  d.quick = k; d.nrPicked = false;
   if (k === 'warm') d.followUp = addDays(2);
   if (k === 'none') d.followUp = addDays(1);
   if (isDial()) renderDial(); else renderCards();
@@ -624,9 +628,11 @@ async function paperSave(){
 }
 async function quickSave(){
   const l = lead(S.open), d = S.draft; if (!l || !d || !d.quick) return toast('Press 1 Hot, 2 Not responding or 3 Cold first', true);
+  if (d.quick === 'none' && !d.nrPicked) return toast('Busy or Off? Tap one first', true);
   if (S.saving) return; S.saving = true;
   const txt = String(d.note || '').trim(), q = QUICK[d.quick];
-  const save = Object.assign({}, d, {note: q[0] + ' ' + q[1] + (txt ? ' — ' + txt : '')});
+  const sub = d.quick === 'none' ? (NR_SUBS.find(x => x[2] === d.response) || [])[1] : '';
+  const save = Object.assign({}, d, {note: q[0] + ' ' + (sub || q[1]) + (txt ? ' — ' + txt : '')});
   if (!S.call || S.call.id !== l.id) S.call = {id: l.id, tapped: true, taps: 1, awayMs: 0, hiddenAt: 0};
   if (isDial()) { const st = dialState(); if (st && st.i < st.ids.length - 1) { st.i++; store('ld_dialq_' + repKey(S.name), JSON.stringify(st)); } S.dialLead = ''; }
   try { await repSave(l, save); } finally { S.saving = false; }
@@ -886,7 +892,7 @@ function renderMain(){ S.role === 'admin' ? renderAdmin() : renderRep(); }
 /* ===== Call outcomes (Master card 1 + 2) ===== */
 const GROUPS = {
   noresp: {label:'No Response', icon:'📵', hint:'Not picking · Busy', cls:'amber', status:'Follow-up',
-           subs:[['Not Picking','No Response - Not Picking'], ['Busy','No Response - Busy'], ['Not on WhatsApp','No Response - Not on WhatsApp']]},
+           subs:[['Not Picking','No Response - Not Picking'], ['Busy','No Response - Busy'], ['Switched off','No Response - Switched Off'], ['Not on WhatsApp','No Response - Not on WhatsApp']]},
   neg:    {label:'Negative Response', icon:'👎', hint:'No need · Already using', cls:'red', status:'Lost',
            subs:[['No Need','Negative - No Need'], ['Already Using Software','Negative - Already Using Software']]},
   send:   {label:'Send Details', icon:'📨', hint:'Interested — share info', cls:'blue', status:'Interested',
@@ -1421,7 +1427,7 @@ function pickGroup(key){
   if (d.group === 'neg') d.followUp = '';
   renderCards();
 }
-const groupOf = v => [NOPICK, BUSY, NOWA, WRONG, LATER].includes(v) ? 'noresp' : v === 'Send Details' ? 'send' : 'neg';
+const groupOf = v => [NOPICK, BUSY, 'No Response - Switched Off', NOWA, WRONG, LATER].includes(v) ? 'noresp' : v === 'Send Details' ? 'send' : 'neg';
 function thumbScroll(){
   if (S.role !== 'rep') return;
   setTimeout(() => { const c = $('#cards'), f = document.querySelector('.stickyfoot'); if (!c) return;
@@ -1523,7 +1529,7 @@ async function saveLead(next){
 
 /* ===== Rep save: saving… → saved ✓ (or queued offline) → next lead ===== */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const STATUS_OF = {'Answered - Call later':'Follow-up','1st follow-up - Not picking':'Interested','2nd follow-up - Not picking':'Interested','1st follow-up - Reminder call':'Interested','No Response - Wrong Number':'Dead','Negative - Too Expensive':'Lost','Negative - Other':'Lost','No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','No Response - Not on WhatsApp':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
+const STATUS_OF = {'Answered - Call later':'Follow-up','1st follow-up - Not picking':'Interested','2nd follow-up - Not picking':'Interested','1st follow-up - Reminder call':'Interested','No Response - Wrong Number':'Dead','Negative - Too Expensive':'Lost','Negative - Other':'Lost','No Response - Not Picking':'Follow-up','No Response - Busy':'Follow-up','No Response - Switched Off':'Follow-up','No Response - Not on WhatsApp':'Follow-up','Negative - No Need':'Lost','Negative - Already Using Software':'Lost','Send Details':'Interested',
   'Day1 - Seen, follow-up sent':'Interested','Day1 - Not seen, called':'Interested','Day3 - Note recorded':'Interested','Day3 - Still interested':'Interested','Day3 - Not interested':'Lost','1st follow-up - Seen, message sent':'Interested','1st follow-up - Not seen, called':'Interested','2nd follow-up - Note recorded':'Interested'};
 const STAGE_OF = {'1st follow-up - Not picking':2,'1st follow-up - Reminder call':2,'Send Details':1,'Day1 - Seen, follow-up sent':2,'Day1 - Not seen, called':2,'Day3 - Note recorded':3,'Day3 - Still interested':3,'Day3 - Not interested':3,'1st follow-up - Seen, message sent':2,'1st follow-up - Not seen, called':2,'2nd follow-up - Note recorded':3};
 let QUEUE = loadQueue(), flushing = false;
@@ -2051,6 +2057,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) deskTimer(); return; }
+  if (isLR() && S.draft && S.draft.quick === 'none' && !S.draft.nrPicked && /^[12]$/.test(k)) { e.preventDefault(); nrSub(Number(k) - 1); return; }   // after 2: 1 Busy, 2 Off
   if (isLR() && /^[1-3]$/.test(k)) { e.preventDefault(); quickPick(QKEYS[Number(k) - 1]); return; }
   if (/^[1-8]$/.test(k)) { e.preventDefault(); const v = DESK_KEYS[Number(k) - 1]; if (S.draft.response !== v) pickOpt(v);
     if (v === 'Negative - Already Using Software') setTimeout(() => { const i = $('#swname'); if (i) i.focus(); }, 50); return; }
