@@ -1048,7 +1048,19 @@ function areaOf(l){
 }
 const areaName = k => (AREAS.find(a => a[0] === k) || [k, k === 'out' ? 'Outside / unknown' : k])[1];
 const areaRank = k => { const pick = getStore('ld_area_' + repKey(S.name)) || ''; if (pick && k === pick) return -1; const i = AREAS.findIndex(a => a[0] === k); return i < 0 ? 99 : i; };
-function setArea(k){ store('ld_area_' + repKey(S.name), getStore('ld_area_' + repKey(S.name)) === k ? '' : k); S.open = null; if (isDial()) { dialSnap(); S.dialLead = ''; } renderMain(); }
+function setArea(k){ store('ld_area_' + repKey(S.name), k); S.open = null; if (isDial()) { dialSnap(); S.dialLead = ''; } renderMain(); }
+/* 📵 not answering: 'nr1' tomorrow, 'nr2' again today at the end of the area, 'nr3' off the calling list (own list) */
+const isNR3 = l => String(l.task || '').indexOf('nr3') === 0 && !DONE_ST.includes(l.status);
+const isNR2 = l => String(l.task || '').indexOf('nr2') === 0;
+function toggleNR(){ S.nrMode = !S.nrMode; S.open = null; if (isDial()) { dialSnap(); S.dialLead = ''; } renderMain(); }
+/* the area being called now: the one the rep tapped while it still has numbers, else the next area (in list order) that has some */
+function areaPick(){
+  const mine = l => !l.rep || repKey(l.rep) === repKey(S.name);
+  const n = {}; S.leads.filter(l => mine(l) && !isNR3(l) && (isVisit(l) || isDue(l) || l.status === 'New')).forEach(l => { const k = areaOf(l); n[k] = (n[k] || 0) + 1; });
+  const pick = getStore('ld_area_' + repKey(S.name)) || '';
+  if (pick && n[pick]) return pick;
+  return AREAS.map(a => a[0]).concat('out').find(k => n[k]) || '';
+}
 
 /* ===== Rep view: one lead at a time ===== */
 const isVisit = l => String(l.task || '').indexOf('visit') === 0 && !DONE_ST.includes(l.status);
@@ -1061,19 +1073,23 @@ function repQueue(){
   const fresh = S.leads.filter(l => mine(l) && !isVisit(l) && l.status === 'New' && !isDue(l)).sort((a,b) => b.reviews - a.reviews);
   // inside each group: today's chosen area first, then market by market (stable: keeps the order above inside an area)
   const byArea = arr => arr.map((l, i) => [l, i]).sort((x, y) => areaRank(areaOf(x[0])) - areaRank(areaOf(y[0])) || x[1] - y[1]).map(x => x[0]);
-  const all = byArea(visits).concat(byArea(due), byArea(fresh));
-  const pick = getStore('ld_area_' + repKey(S.name)) || '';
-  if (!pick) return all;
-  return all.filter(l => areaOf(l) === pick).concat(all.filter(l => areaOf(l) !== pick));   // today's area: all its shops first
+  if (S.nrMode) return S.leads.filter(l => mine(l) && isNR3(l)).sort((a, b) => String(a.task).localeCompare(String(b.task)));
+  const all = byArea(visits).concat(byArea(due), byArea(fresh)).filter(l => !isNR3(l));
+  const pick = areaPick();
+  const area = pick ? all.filter(l => areaOf(l) === pick) : all;   // only this area's numbers; the next area comes when it is finished
+  return area.filter(l => !isNR2(l)).concat(area.filter(isNR2));   // 2nd 'no answer' today: tried again after the rest of the area
 }
 function areaChips(mine){
-  const open = mine.filter(l => !DONE_ST.includes(l.status));
+  const open = mine.filter(l => !DONE_ST.includes(l.status) && !isNR3(l));
   const n = {}; open.forEach(l => { const k = areaOf(l); n[k] = (n[k] || 0) + 1; });
-  const pick = getStore('ld_area_' + repKey(S.name)) || '';
+  const pick = areaPick();
   const keys = AREAS.map(a => a[0]).concat('out').filter(k => n[k]);
-  if (keys.length < 2) return '';
-  return `<div class="qsteps" style="margin-top:6px"><span class="hint" style="color:#cbd5e1;align-self:center">📍 Today's area:</span>` +
-    keys.map(k => `<span class="qs ${pick === k ? 'on' : ''}" style="cursor:pointer" onclick="setArea('${k}')">${esc(areaName(k))} <b>${n[k]}</b></span>`).join('') + '</div>';
+  const nr = mine.filter(isNR3).length;
+  const nrChip = nr || S.nrMode ? `<span class="qs ${S.nrMode ? 'on' : ''}" style="cursor:pointer;background:#7f1d1d;color:#fff" onclick="toggleNR()">${S.nrMode ? '← Back to calling' : '📵 No answer 3×'} <b>${nr}</b></span>` : '';
+  if (S.nrMode) return `<div class="qsteps" style="margin-top:6px">${nrChip}<span class="hint" style="color:#fca5a5;align-self:center">Not answered 3 times: try once more or WhatsApp them</span></div>`;
+  if (keys.length < 2) return nrChip ? `<div class="qsteps" style="margin-top:6px">${nrChip}</div>` : '';
+  return `<div class="qsteps" style="margin-top:6px"><span class="hint" style="color:#cbd5e1;align-self:center">📍 Calling only:</span>` +
+    keys.map(k => `<span class="qs ${pick === k ? 'on' : ''}" style="cursor:pointer" onclick="setArea('${k}')">${esc(areaName(k))} <b>${n[k]}</b></span>`).join('') + nrChip + '</div>';
 }
 function boardHTML(){
   const B = (S.board || []).slice().sort((a, b) => b.closed - a.closed || b.interested - a.interested || b.today - a.today);
