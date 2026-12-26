@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-26.4';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-26.5';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -464,6 +464,21 @@ const isDial = () => S.role === 'rep' && isLR() && !isDesk() && (getStore('ld_di
 function toggleDial(){ store('ld_dial', isDial() ? '0' : '1'); if (isDial()) dialSnap(); renderRep(); }
 function dialSnap(){ store('ld_dialq_' + repKey(S.name), JSON.stringify({ids: repQueue().map(l => l.id), i: 0, at: Date.now()})); }
 function dialState(){ try { return JSON.parse(getStore('ld_dialq_' + repKey(S.name)) || 'null'); } catch(e){ return null; } }
+/* Computer: follow the phone. Every 5 s, if the phone (Dial only) is on another shop, open that shop here,
+   unless a result is already picked for the shop on screen (never throws away a half-done result). */
+let _curSeen = 0;
+setInterval(async () => {
+  if (!S.token || S.role !== 'rep' || isDial() || !isDesk() || S.offline || !navigator.onLine || document.hidden || S.saving) return;
+  try {
+    const c = await api('getCurrent', S.token);
+    if (!c || !c.id || c.at <= _curSeen || Date.now() - c.at > 30 * 60000) return;
+    _curSeen = c.at;
+    const l = lead(c.id), d = S.draft || {};
+    if (!l || l.id === S.open || DONE_ST.includes(l.status) || d.quick || d.response) return;
+    S.followId = l.id; S.open = l.id; S.draft = newDraft(l); resetRec();
+    renderRep(); window.scrollTo(0, 0); toast('📱 Phone is on ' + l.name + ' (' + l.id + ')');
+  } catch(e){}
+}, 5000);
 /* Dial only: fetch the list every 20 s during a session, so the phone follows the results saved on the computer */
 setInterval(async () => {
   if (!S.token || S.role !== 'rep' || !isDial() || sessLeft() <= 0 || S.offline || !navigator.onLine || document.hidden) return;
@@ -664,7 +679,7 @@ function renderDial(){
   }
   const l = st && lead(st.ids[st.i]);
   const x = sess() || {calls: 0};
-  if (l && S.dialLead !== l.id) { S.dialLead = l.id; S.open = l.id; S.draft = newDraft(l); }
+  if (l && S.dialLead !== l.id) { S.dialLead = l.id; S.open = l.id; S.draft = newDraft(l); api('setCurrent', S.token, l.id).catch(() => {}); }   // the computer follows
   $('#app').innerHTML = `
   <header class="top slim"><div style="flex:1"><div class="hi">⏱ <span id="sesst">${Math.floor(sessLeft() / 60000)}:${String(Math.floor(sessLeft() / 1000) % 60).padStart(2, '0')}</span> left · ${x.calls} call${x.calls === 1 ? '' : 's'}</div>
       <div class="hsub">${st && st.ids.length ? 'Shop ' + (st.i + 1) + ' of ' + st.ids.length : 'no numbers'} · results on the computer</div></div>
@@ -1141,7 +1156,8 @@ const cap = s => String(s||'').replace(/\b\w/g, c => c.toUpperCase());
 function renderRep(){
   if (isDial()) return renderDial();
   const Q = repQueue();
-  let l = Q.find(x => x.id === S.open) || Q[0];
+  const fl = S.followId && S.followId === S.open ? lead(S.followId) : null;
+  let l = Q.find(x => x.id === S.open) || (fl && !DONE_ST.includes(fl.status) ? fl : null) || Q[0];
   if (l && S.open !== l.id) { S.open = l.id; S.draft = newDraft(l); resetRec(); }
   if (!l) S.open = null;
   const T = S.myToday || {fresh: S.myCalls || 0, followup: 0, interested: 0};
