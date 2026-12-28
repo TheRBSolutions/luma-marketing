@@ -309,7 +309,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbyIXLq2uho852EXufu40nFn
 const OFFICE_MAP_URL = "https://maps.app.goo.gl/LrQHpRJuZnH7eufj9";   // our Lahore location on Google Maps
 const REG_LINE = "Govt. of Punjab registered business (Reg. No. 2026110030)";
 const DEMO_LOGIN_LINE = "👉 Aap abhi khud hamara software test kar lein:\nhttps://demo.therbsolutions.com/app\nUsername: demo\nPassword: newpass";
-const WA_TEMPLATE = "🎥 *Luma App* — 3 minute video: {website}\n\nJaisa call par baat hui, yeh rahi *Luma App* ki details:\n\n📱 Apna poora business mobile ya laptop se manage karein:\n📦 Stock & Inventory (multiple godown aur shops)\n🧾 Sales & Billing / POS\n📒 Udhaar Khata (payment reminder WhatsApp par)\n💰 Accounts & Ledger\n📊 Daily Profit Reports\n🛒 Free online store + 🤖 WhatsApp AI\n\n" + DEMO_LOGIN_LINE + "\n\n🏢 The RBs Solutions — " + REG_LINE + "\n📍 Hamara office: " + OFFICE_MAP_URL + "\n\n🎁 *1 hafta FREE trial*\n💰 Waise 5,000 Rs mahana, lekin is mahine *pehle 10 clients ke liye sirf 2,500 Rs*\n\nDemo dekh kar humein batayein, hum aap ke message ka intezar kar rahe hain.";
+const WA_TEMPLATE = "Assalam-o-Alaikum, jaisa abhi baat hui, Luma App ki details:\n\n🎥 Software video (3 min):\nhttps://www.youtube.com/watch?v=T0SW-SDtTQg\n\n✅ What Luma App does for your business:\n💰 Customer udhaar: every customer's balance in one place + automatic WhatsApp reminders\n🧾 Bills in 1 minute, sent straight to the customer's WhatsApp\n📦 Stock: every item, updated after each sale + low stock alert\n📈 Real profit per item and daily profit report\n📱 Today's sales and cash on your mobile, from anywhere\n🚚 Suppliers: purchase orders, bills and payments in one place\n🏬 Multiple godowns and branches\n📊 Full accounts: profit & loss, balance sheet, cash and bank\n👥 Staff permissions: cashier makes bills, only owner sees profit\n🏷️ Barcode and counter sale (POS)\n🤖 WhatsApp AI: ask \"aaj ki sale kitni?\" and get the answer\n🛒 Free online store for your products\n🛠️ Any other module on your demand\n\n🔑 Try the app yourself:\n🌐 https://demo.therbsolutions.com/app\n👤 Username: demo · 🔒 Password: newpass\n\n📍 Our office: https://maps.app.goo.gl/LrQHpRJuZnH7eufj9\n🏛️ Govt. of Punjab registered business (Reg. No. 2026110030)\n\n🏢 The RBs Solutions Lahore\n📞 WhatsApp: 0344 4554433";   // first WhatsApp message to an interested shop (admin: 📨 Send details)
 const ADMIN_WA_TEMPLATE = "Assalam-o-Alaikum!\n\nI am Rameez Butt, Owner of The RBs Solutions. Hum ap keh demo par kaam kar raheh hai, Insha'Allah, kaal subah ap kouh send kardeh geh demo of our Luma ERP Software.";
 // Per-rep WhatsApp message (key = rep login name in lowercase). Reps not listed use WA_TEMPLATE.
 const AHMED_WA = WA_TEMPLATE;   // same message for everyone now
@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-26.5';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-28.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
