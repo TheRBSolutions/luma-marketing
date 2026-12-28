@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-28.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-28.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -1860,7 +1860,17 @@ function paneHome(){
     .map(r => Object.assign({name: r.name, active: active.includes(repKey(r.name))}, r[W] || {}))
     .filter(r => r.calls || r.active).sort((a, b) => (b.won || 0) - (a.won || 0) || (b.interested || 0) - (a.interested || 0) || (b.calls || 0) - (a.calls || 0));
   const flag = (v, warnAt, badAt) => v === '—' ? '' : (parseInt(v) >= badAt ? 'bad' : parseInt(v) >= warnAt ? 'warn' : '');
-  $('#pane').innerHTML = `
+  const fresh = S.leads.filter(l => repKey(l.rep) === 'admin' && l.status === 'Interested');
+  const freshBox = fresh.length ? `<div class="box" style="border:2px solid #16a34a">
+    <h4 style="margin:0 0 6px">📥 New interested from Iqra: send details (${fresh.length})</h4>
+    <div class="hint" style="margin-bottom:6px">Tap 📨 Send details: WhatsApp opens with the video, modules, demo login and office. Then the shop goes to Arslan to visit, and you get a reminder in 2 days.</div>
+    <div class="tbl" style="max-height:none"><table>
+      ${fresh.map(l => { const wa = waNum(l.phone); return `<tr><td><b>${esc(l.name)}</b><div class="hint">📍 ${esc(areaName(areaOf(l)))} · ${esc(l.phone || '')} · ${esc(l.id)}${l.passedFrom ? ' · from ' + esc(l.passedFrom) : ''}</div>
+        <div class="hint">${esc(String(l.notes || '').split('\n')[0].replace(/^\[[^\]]*\]\s*/, '').slice(0, 140))}</div></td>
+        <td style="white-space:nowrap">${wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(WA_TEMPLATE)}" onclick="detailsGo('${l.id}')">📨 Send details</a>` : '<span class="hint">No WhatsApp number</span>'}
+        <button class="btn sm2" onclick="detailsGo('${l.id}', true)" title="Already sent from your phone">✓ Sent → Arslan</button></td></tr>`; }).join('')}
+    </table></div></div>` : '';
+  $('#pane').innerHTML = freshBox + `
   <div class="kpis">
     <div class="kpi ${runCls}"><div class="kl">Fresh leads runway</div><div class="kn">${days === null ? '—' : days + ' day' + (days === 1 ? '' : 's')}</div>
       <div class="ks">${newLeft} new numbers left · ~${per}/day called${days !== null && days <= 7 ? ' · <b>add more leads soon</b>' : ''}</div></div>
@@ -1936,6 +1946,12 @@ async function afuEnd(id, how){
     if (how === 'no') { const u = lead(id); if (u) u.status = 'Lost'; }
     toast(how === 'no' ? 'Marked Lost, reminder cleared' : 'Reminder cleared: reply to them now'); paneHome();
   } catch(e){ toast(e.message, true); }
+}
+/* Interested from Iqra: Admin sent the details -> Arslan visits, Admin reminder in 2 days */
+async function detailsGo(id, ask){
+  if (ask && !confirm('Details already sent? The shop goes to Arslan to visit.')) return;
+  try { replaceLead(await api('detailsToVisitor', S.token, id)); toast('📍 Given to Arslan to visit · 🔔 reminder in 2 days'); if (S.tab === 'home') paneHome(); else renderMain(); }
+  catch(e){ toast(e.message, true); }
 }
 /* Admin sent the details: remind me in 2 days to check ✓✓ / reply (the gentle follow-up plan) */
 function detailsSent(id){
