@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-29.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-29.4';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -468,7 +468,7 @@ function dialState(){ try { return JSON.parse(getStore('ld_dialq_' + repKey(S.na
    unless a result is already picked for the shop on screen (never throws away a half-done result). */
 let _curSeen = 0;
 setInterval(async () => {
-  if (!S.token || S.role !== 'rep' || isDial() || !isDesk() || S.offline || !navigator.onLine || document.hidden || S.saving) return;
+  if (!S.token || S.role !== 'rep' || isDial() || !isDesk() || S.offline || !navigator.onLine || document.hidden || S.saving || !followOn()) return;
   try {
     const c = await api('getCurrent', S.token);
     if (!c || !c.id || c.at <= _curSeen || Date.now() - c.at > 30 * 60000) return;
@@ -1168,11 +1168,44 @@ function fallbackCopy(t, done){
 const cpBtn = (t, what) => `<button class="cp" title="Copy ${what}" data-c="${esc(t)}" onclick="event.stopPropagation();copyText(this.dataset.c,'${what}')">📋</button>`;
 const cap = s => String(s||'').replace(/\b\w/g, c => c.toUpperCase());
 
+/* Desk: ◀ ▶ through the list, search any of my shops (name / number / Lead ID), and switch off following the phone */
+const followOn = () => getStore('ld_follow') !== '0';
+function toggleFollow(){ store('ld_follow', followOn() ? '0' : '1'); toast(followOn() ? '📱 Following the phone again' : '✋ Not following the phone: move freely'); renderRep(); }
+function goLead(id){ const l = lead(id); if (!l) return; S.jump = id; S.open = id; S.draft = newDraft(l); resetRec(); S.findQ = ''; renderRep(); window.scrollTo(0, 0); }
+function navStep(dir){
+  const Q = repQueue(); if (!Q.length) return;
+  let i = Q.findIndex(x => x.id === S.open);
+  i = i < 0 ? (dir > 0 ? 0 : Q.length - 1) : i + dir;
+  if (i < 0 || i >= Q.length) { toast(dir > 0 ? 'End of the list' : 'Start of the list'); return; }
+  goLead(Q[i].id);
+}
+function findLeads(q){
+  q = String(q || '').trim().toLowerCase(); if (q.length < 2) return [];
+  const dig = q.replace(/\D/g, '');
+  const mine = S.leads.filter(l => !l.rep || repKey(l.rep) === repKey(S.name));
+  return mine.filter(l => String(l.id).toLowerCase() === q || String(l.name || '').toLowerCase().includes(q) ||
+    (dig.length >= 4 && String(l.phone || '').replace(/\D/g, '').includes(dig))).slice(0, 8);
+}
+function findInput(v){ S.findQ = v; const box = $('#findres'); if (!box) return;
+  const r = findLeads(v);
+  box.innerHTML = !v || v.trim().length < 2 ? '' : r.length ? r.map(l => `<button class="btn" style="display:block;width:100%;text-align:left;margin-top:4px" onclick="goLead('${esc(l.id)}')"><b>${esc(l.name)}</b> <span class="hint">${esc(l.id)} · ${esc(areaName(areaOf(l)))} · ${esc(l.status)}${l.response ? ' · ' + esc(l.response) : ''}</span></button>`).join('') : '<div class="hint" style="margin-top:4px">Nothing found</div>'; }
+function navBar(Q, l){
+  const i = Q.findIndex(x => x.id === l.id);
+  return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 8px">
+    <button class="btn" onclick="navStep(-1)" title="Previous (←)">◀ Prev</button>
+    <span class="hint">${i >= 0 ? (i + 1) + ' of ' + Q.length : 'outside the list'}</span>
+    <button class="btn" onclick="navStep(1)" title="Next (→)">Next ▶</button>
+    <div style="flex:1;min-width:220px;position:relative"><input id="findbox" class="in" style="width:100%" placeholder="🔎 Name, number or Lead ID (press F)" value="${esc(S.findQ || '')}" oninput="findInput(this.value)" onkeydown="if(event.key==='Enter'){const r=findLeads(this.value);if(r[0])goLead(r[0].id);}">
+      <div id="findres" style="position:absolute;z-index:20;left:0;right:0;background:#fff;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.15)"></div></div>
+    <button class="btn" onclick="toggleFollow()" title="When on, this computer opens the shop the phone is on">📱 Follow phone: <b>${followOn() ? 'ON' : 'OFF'}</b></button>
+  </div>`;
+}
 function renderRep(){
   if (isDial()) return renderDial();
   const Q = repQueue();
   const fl = S.followId && S.followId === S.open ? lead(S.followId) : null;
-  let l = Q.find(x => x.id === S.open) || (fl && !DONE_ST.includes(fl.status) ? fl : null) || Q[0];
+  const jl = S.jump && S.jump === S.open ? lead(S.jump) : null;   // opened by search / ◀ ▶: stays open even outside the list
+  let l = Q.find(x => x.id === S.open) || jl || (fl && !DONE_ST.includes(fl.status) ? fl : null) || Q[0];
   if (l && S.open !== l.id) { S.open = l.id; S.draft = newDraft(l); resetRec(); }
   if (!l) S.open = null;
   const T = S.myToday || {fresh: S.myCalls || 0, followup: 0, interested: 0};
@@ -1203,9 +1236,10 @@ function renderRep(){
   <div id="syncbar"></div>
   ${S.offline ? `<div class="offbar">📴 <b>No internet</b>: working from your list saved at ${new Date(S.offline).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}. Keep calling: results are saved on this computer and upload by themselves when the internet is back.</div>` : ''}
   <div class="${isDesk() ? 'deskwrap' : 'wrap narrow compact'}">
+    ${l && isDesk() && S.role === 'rep' ? navBar(Q, l) : ''}
     ${l ? `<div id="leadpane">${leadBody(l)}</div>
       <div class="stickyfoot"><button class="btn primary" id="savebtn" onclick="saveLead(true)">${isDesk() ? '<kbd>Enter</kbd>' : ''}Save & next →</button></div>
-      ${isDesk() ? `<div class="keyhelp"><kbd>1</kbd> Hot · <kbd>2</kbd> Not responding · <kbd>3</kbd> Cold → type the note → <kbd>Enter</kbd> save &amp; next · <kbd>C</kbd> copy number</div>` : ''}`
+      ${isDesk() ? `<div class="keyhelp"><kbd>1</kbd> Hot · <kbd>2</kbd> Not responding · <kbd>3</kbd> Cold → type the note → <kbd>Enter</kbd> save &amp; next · <kbd>C</kbd> copy number · <kbd>←</kbd><kbd>→</kbd> prev / next · <kbd>F</kbd> search</div>` : ''}`
     : `<div class="box empty"><div style="font-size:40px">🎉</div><b>No more numbers right now</b>
         <div class="hint" style="margin-top:6px">${nextFu ? 'Next follow-ups on ' + fmtDate(nextFu) + '.' : 'Ask admin for new leads.'} Tap ⟳ to check again.</div></div>`}
   </div>`;
@@ -2121,6 +2155,8 @@ document.addEventListener('keydown', e => {
   if (/^[1-8]$/.test(k)) { e.preventDefault(); const v = DESK_KEYS[Number(k) - 1]; if (S.draft.response !== v) pickOpt(v);
     if (v === 'Negative - Already Using Software') setTimeout(() => { const i = $('#swname'); if (i) i.focus(); }, 50); return; }
   if (k === 'c') { copyNum(); return; }
+  if (S.role === 'rep' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); navStep(e.key === 'ArrowRight' ? 1 : -1); return; }
+  if (S.role === 'rep' && k === 'f') { e.preventDefault(); const b = $('#findbox'); if (b) { b.focus(); b.select(); } return; }
   if (k === 'n' || k === '/') { e.preventDefault(); const t = document.querySelector('#notewrap textarea'); if (t) { t.focus(); t.scrollIntoView({block:'center'}); } return; }
   if (k === 't' || k === 'd' || k === 'w') { S.showFu = true; setFu(k === 't' ? 1 : k === 'd' ? 2 : 7); return; }
 });
