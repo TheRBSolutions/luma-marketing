@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-29.4';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-29.5';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -1183,8 +1183,12 @@ function findLeads(q){
   q = String(q || '').trim().toLowerCase(); if (q.length < 2) return [];
   const dig = q.replace(/\D/g, '');
   const mine = S.leads.filter(l => !l.rep || repKey(l.rep) === repKey(S.name));
-  return mine.filter(l => String(l.id).toLowerCase() === q || String(l.name || '').toLowerCase().includes(q) ||
-    (dig.length >= 4 && String(l.phone || '').replace(/\D/g, '').includes(dig))).slice(0, 8);
+  const ph = l => String(l.phone || '').replace(/\D/g, '');
+  const idn = l => String(l.id).replace(/\D/g, '').replace(/^0+/, '');
+  const hit = l => String(l.id).toLowerCase() === q || (dig && dig === q && idn(l) === dig.replace(/^0+/, '')) ||
+    String(l.name || '').toLowerCase().includes(q) ||
+    (dig.length >= 3 && (dig.length >= 5 ? ph(l).includes(dig) : ph(l).endsWith(dig)));   // 3-4 digits = last digits of the number
+  return mine.filter(hit).sort((a, b) => (ph(b).endsWith(dig) && dig.length >= 3) - (ph(a).endsWith(dig) && dig.length >= 3)).slice(0, 8);
 }
 function findInput(v){ S.findQ = v; const box = $('#findres'); if (!box) return;
   const r = findLeads(v);
@@ -1195,7 +1199,7 @@ function navBar(Q, l){
     <button class="btn" onclick="navStep(-1)" title="Previous (←)">◀ Prev</button>
     <span class="hint">${i >= 0 ? (i + 1) + ' of ' + Q.length : 'outside the list'}</span>
     <button class="btn" onclick="navStep(1)" title="Next (→)">Next ▶</button>
-    <div style="flex:1;min-width:220px;position:relative"><input id="findbox" class="in" style="width:100%" placeholder="🔎 Name, number or Lead ID (press F)" value="${esc(S.findQ || '')}" oninput="findInput(this.value)" onkeydown="if(event.key==='Enter'){const r=findLeads(this.value);if(r[0])goLead(r[0].id);}">
+    <div style="flex:1;min-width:220px;position:relative"><input id="findbox" class="in" style="width:100%" placeholder="🔎 Name, last 3 digits of number, or Lead ID (press F)" value="${esc(S.findQ || '')}" oninput="findInput(this.value)" onkeydown="if(event.key==='Enter'){const r=findLeads(this.value);if(r[0])goLead(r[0].id);}">
       <div id="findres" style="position:absolute;z-index:20;left:0;right:0;background:#fff;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.15)"></div></div>
     <button class="btn" onclick="toggleFollow()" title="When on, this computer opens the shop the phone is on">📱 Follow phone: <b>${followOn() ? 'ON' : 'OFF'}</b></button>
   </div>`;
