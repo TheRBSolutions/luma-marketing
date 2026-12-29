@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-29.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-29.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -462,7 +462,7 @@ function toggleDesk(){ store('ld_desk', isDesk() ? '0' : '1'); store('ld_dial', 
    The list is a snapshot kept on the phone, so it keeps working without internet. */
 const isDial = () => S.role === 'rep' && isLR() && !isDesk() && (getStore('ld_dial') !== null ? getStore('ld_dial') === '1' : isTouch());
 function toggleDial(){ store('ld_dial', isDial() ? '0' : '1'); if (isDial()) dialSnap(); renderRep(); }
-function dialSnap(){ store('ld_dialq_' + repKey(S.name), JSON.stringify({ids: repQueue().map(l => l.id), i: 0, at: Date.now()})); }
+function dialSnap(){ store('ld_dialq_' + repKey(S.name), JSON.stringify({ids: repQueue().map(l => l.id), i: 0, at: Date.now(), v: APP_VERSION, area: areaPick()})); }
 function dialState(){ try { return JSON.parse(getStore('ld_dialq_' + repKey(S.name)) || 'null'); } catch(e){ return null; } }
 /* Computer: follow the phone. Every 5 s, if the phone (Dial only) is on another shop, open that shop here,
    unless a result is already picked for the shop on screen (never throws away a half-done result). */
@@ -673,7 +673,8 @@ function renderDial(){
     return;
   }
   let st = dialState();
-  if (!st || !st.ids.length) { dialSnap(); st = dialState(); }
+  // a list made by an older app version, for another area, or on another day: make it again (it kept the phone on the old area)
+  if (!st || !st.ids.length || st.v !== APP_VERSION || st.area !== areaPick() || new Date(st.at).toDateString() !== new Date().toDateString()) { dialSnap(); st = dialState(); }
   if (st) {   // the computer saved this shop already: skip ahead to the first one still open, so phone and computer show the same shop
     const open = new Set(repQueue().map(x => x.id)); let i = st.i;
     while (i < st.ids.length - 1 && !open.has(st.ids[i])) i++;
