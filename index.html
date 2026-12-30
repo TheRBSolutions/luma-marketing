@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-30.4';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-30.5';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -689,6 +689,7 @@ function renderDial(){
     <div style="white-space:nowrap"><button class="icon" onclick="stopSession()">⏹ Stop</button><button class="icon" onclick="doLogout()">Logout</button></div></header>
   ${S.offline ? '<div class="offbar">📴 No internet: the list on this phone still works. Keep dialing.</div>' : ''}
   <div class="wrap narrow" style="text-align:center">
+    ${l ? fuBanner(repQueue(), l) : ''}
     ${l ? `<div class="box" style="padding:12px 12px 10px;margin-bottom:8px">
         <div class="hint" style="margin:0">📍 ${esc(areaName(areaOf(l)))} · Lead ${esc(l.id)} · ${esc(l.category || '')}${l.passedFrom ? ' · ' + esc(l.passedFrom.split(' · ')[0]) : ''}</div>
         <div class="lname" style="font-size:20px;font-weight:800;color:var(--navy);margin:2px 0 6px">${esc(l.name)}</div>
@@ -1109,9 +1110,7 @@ const isDet = l => String(l.task || '').indexOf('det') === 0 && !DONE_ST.include
 function newPhase(){ return S.leads.some(l => (!l.rep || repKey(l.rep) === repKey(S.name)) && l.status === 'New' && !isDue(l) && !isNR3(l) && !isVisit(l)); }
 function areaPick(){
   const mine = l => !l.rep || repKey(l.rep) === repKey(S.name);
-  // new numbers first, area by area; follow-ups only once every new number is called
-  const newOn = newPhase();
-  const n = {}; S.leads.filter(l => mine(l) && !isNR3(l) && !isVisit(l) && !isDet(l) && (newOn ? l.status === 'New' && !isDue(l) : isDue(l))).forEach(l => { const k = areaOf(l); n[k] = (n[k] || 0) + 1; });
+  const n = {}; S.leads.filter(l => mine(l) && !isNR3(l) && !isVisit(l) && !isDet(l) && (l.status === 'New' || isDue(l))).forEach(l => { const k = areaOf(l); n[k] = (n[k] || 0) + 1; });
   const pick = getStore('ld_area3_' + repKey(S.name)) || '';
   if (pick && n[pick]) return pick;
   return AREAS.map(a => a[0]).concat('out').find(k => n[k]) || '';
@@ -1130,8 +1129,8 @@ function repQueue(){
   const byArea = arr => arr.map((l, i) => [l, i]).sort((x, y) => areaRank(areaOf(x[0])) - areaRank(areaOf(y[0])) || x[1] - y[1]).map(x => x[0]);
   if (S.nrMode) return S.leads.filter(l => mine(l) && isNR3(l)).sort((a, b) => String(a.task).localeCompare(String(b.task)));
   const det = due.filter(isDet);   // 📨 details sent by Admin: called first, from any area
-  // new numbers first (area by area); follow-ups wait until every new number is called. 2nd 'no answer' today (nr2) = follow-up later today
-  const all = (newPhase() ? byArea(fresh) : byArea(due.filter(l => !isDet(l)))).filter(l => !isNR3(l));
+  // area by area: first the area's new numbers, then the same area's follow-ups (big banner), then the next area
+  const all = byArea(fresh).concat(byArea(due.filter(l => !isDet(l)))).filter(l => !isNR3(l));
   const pick = areaPick();
   const area = pick ? all.filter(l => areaOf(l) === pick) : all;   // only this area's numbers; the next area comes when it is finished
   return det.concat(byArea(visits), area.filter(l => !isNR2(l)), area.filter(isNR2));   // 2nd 'no answer' today: tried again after the rest of the area
@@ -1215,6 +1214,14 @@ function navBar(Q, l){
     <button class="btn" onclick="toggleFollow()" title="When on, this computer opens the shop the phone is on">📱 Follow phone: <b>${followOn() ? 'ON' : 'OFF'}</b></button>
   </div>`;
 }
+/* big banner once an area's new numbers are finished and its follow-ups start */
+function fuBanner(Q, l){
+  if (S.role !== 'rep' || l.status === 'New' || !isDue(l) || isDet(l) || isVisit(l)) return '';
+  const a = areaOf(l), left = Q.filter(x => x.status !== 'New' && isDue(x) && !isDet(x) && areaOf(x) === a).length;
+  return `<div style="border:3px solid #ea580c;background:#fff7ed;border-radius:14px;padding:12px 14px;margin:0 0 10px;text-align:center">
+    <div style="font-size:22px;font-weight:900;color:#c2410c">🔁 FOLLOW-UPS SHURU</div>
+    <div style="font-size:15px;margin-top:4px"><b>${esc(areaName(a))}</b> ke naye numbers khatam. Ab is area ke <b>${left}</b> follow-up${left === 1 ? '' : 's'}: yeh pehle bhi call ho chuke hain, follow-up script use karein.</div></div>`;
+}
 function renderRep(){
   if (isDial()) return renderDial();
   const Q = repQueue();
@@ -1252,6 +1259,7 @@ function renderRep(){
   ${S.offline ? `<div class="offbar">📴 <b>No internet</b>: working from your list saved at ${new Date(S.offline).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}. Keep calling: results are saved on this computer and upload by themselves when the internet is back.</div>` : ''}
   <div class="${isDesk() ? 'deskwrap' : 'wrap narrow compact'}">
     ${l && isDesk() && S.role === 'rep' ? navBar(Q, l) : ''}
+    ${l ? fuBanner(Q, l) : ''}
     ${l ? `<div id="leadpane">${leadBody(l)}</div>
       <div class="stickyfoot"><button class="btn primary" id="savebtn" onclick="saveLead(true)">${isDesk() ? '<kbd>Enter</kbd>' : ''}Save & next →</button></div>
       ${isDesk() ? `<div class="keyhelp"><kbd>1</kbd> Hot · <kbd>2</kbd> Not responding · <kbd>3</kbd> Cold → type the note → <kbd>Enter</kbd> save &amp; next · <kbd>C</kbd> copy number · <kbd>←</kbd><kbd>→</kbd> prev / next · <kbd>F</kbd> search</div>` : ''}`
