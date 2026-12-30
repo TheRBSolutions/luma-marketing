@@ -293,6 +293,7 @@ kbd{display:inline-block;min-width:20px;padding:1px 6px;margin-right:8px;border:
 .deskwrap .stickyfoot{position:static;background:none;padding:4px 0}
 .deskwrap #recbox,.deskwrap #notewrap,.deskwrap .stickyfoot{display:none}
 .deskwrap #notewrap textarea{min-height:70px}
+.script table.mini td,.script table.mini th{border:1px solid #d1d5db;padding:4px 6px;vertical-align:top}.script table.mini th{background:#065f46;color:#fff}
 </style>
 </head>
 <body>
@@ -342,7 +343,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-30.5';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-30.6';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -767,31 +768,46 @@ function detBanner(l){
     <b>✅ Dekh li:</b> "Kya hum apni team se kisi ko bhej dein jo aa kar app chalu kar de, aap ka data (customers, udhaar, maal) daal kar? Kis din aur kis waqt aayein?"</div>
     <div class="hint" style="margin-top:6px">🚗 Team bhejo = haan (din aur waqt note mein likhein, Arslan visit karega) · 📵 = nahi utha / baad mein (kal phir) · ❄️ = interested nahi</div></div>`;
 }
-const FU_SCRIPT = `<details class="script" open><summary><b>🔁 Follow-up call script</b> <span class="hint">Pehle baat nahi ho saki thi · Goal: WhatsApp par video + link bhejne ki YES</span></summary>
-<p><b>1. Salam + yaad dilayein</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon. Pehle bhi call ki thi, shayad aap busy thay. <b>Bas 1 minute lunga/lungi.</b></div>
-<p><b>2. Ek line mein</b></p><div class="msg">Hamari <b>Luma App</b> se aap apna stock, bill, udhaar aur roz ka munafa <b>mobile ya laptop</b> par dekh sakte hain. Udhaar ka reminder WhatsApp par khud chala jata hai.</div>
-<p><b>3. Offer</b></p><div class="msg">Sirf <b>150 Rs roz</b>, aur pehle <b>1 week FREE trial</b>.</div>
-<p><b>4. Close</b></p><div class="msg"><b>Main aap ko WhatsApp par 3 minute ki video aur app ka link bhej doon? Aaram se dekh lijiye ga.</b></div>
-<p class="hint">Abhi time nahi: "Kab call karun?" poochein aur note mein likhein. Pehle se software: "Kaunsa? Hamara WhatsApp AI aur udhaar reminder bhi dekh lein."</p>
+const FU_SCRIPT = `<details class="script" open dir="rtl" style="text-align:right;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Noto Naskh Arabic',serif;line-height:2"><summary><b>🔁 فالو اپ کال</b> <span class="hint">پہلے بات نہیں ہو سکی تھی · مقصد: واٹس ایپ پر ڈیمو بھیجنے کی ہاں</span></summary>
+<div class="msg">السلام علیکم! میں اقرا، The RBs Solutions سے۔ پہلے بھی کال کی تھی، شاید آپ مصروف تھے۔ بس ایک منٹ لوں گی۔</div>
+<div class="msg">ہم نے بزنس کے لیے ChatGPT جیسی چیٹ ایپ بنائی ہے۔ آپ بس لکھیں <b>"کس سے پیسے لینے ہیں؟"</b> یا <b>"بادام کتنا پڑا ہے؟"</b>، اور جواب آپ کے اپنے حساب سے سامنے آ جاتا ہے۔</div>
+<div class="msg">آپ اپنے بزنس کے بارے میں ایپ سے کیا پوچھنا چاہیں گے؟</div>
+<p class="hint">سنیں اور نوٹ میں لکھیں۔ پھر:</p>
+<div class="msg">میں واٹس ایپ پر چھوٹا سا ڈیمو بھیج دیتی ہوں۔ 7 دن فری ہے، شروع کا ڈیٹا ہم خود ڈالتے ہیں، پھر روز کے صرف 150 روپے۔</div>
+<p class="hint">ابھی ٹائم نہیں: "کل کس وقت کال کروں؟" پوچھ کر نوٹ میں لکھیں۔ باقی جواب پہلی کال اسکرپٹ کی "اگر وہ کہیں" ٹیبل میں ہیں۔</p>
 </details>`;
-const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
-<p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
-<p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma App</b> hai, jis se aap apna <b>poora business mobile ya laptop se bhi</b> easily manage kar sakte hain.
-<b>Agar aap ke paas 2 minute hon, to main aap ko iske benefits bataun?</b></div>
-<p class="hint">Haan kahein to benefits batayein.</p>
-<p><b>3. Benefits</b></p><div class="msg"><ul style="margin:0 0 6px 18px;padding:0">
-<li><b>📦 Stock & Inventory:</b> har cheez ka stock live, kam hone par alert, barcode, multiple godown aur shops ek saath</li>
-<li><b>🧾 Sales & Billing / POS:</b> 1 minute mein bill, print ya WhatsApp par bhejein, discount aur rate list</li>
-<li><b>🛒 Purchase:</b> supplier ke orders aur bills, kis supplier ko kitna dena hai</li>
-<li><b>📒 Udhaar Khata:</b> kis ne kitna dena hai, payment ka reminder WhatsApp par</li>
-<li><b>💰 Accounts & Ledger:</b> cash, bank, kharche, har customer / supplier ka khata khud ban jata hai</li>
-<li><b>👥 Staff & Salary:</b> hazri, tankhwah, advance ka hisaab</li>
-<li><b>📊 Daily Profit Reports:</b> aaj kitna becha, kitna munafa, kaunsa maal zyada chal raha hai</li>
-</ul>
-Saath mein <b>free online store</b>, aur <b>WhatsApp AI</b>: apna stock ya udhaar WhatsApp par poochein, foran jawab.
-Yeh <b>Python framework</b> par bana hai, jo <b>international hazaron companies</b> use karti hain. Is mein <b>har tarah ke features</b> hain, aur aap ise <b>apne hisaab se change</b> bhi karwa sakte hain. Itna complete software <b>is price par Pakistan mein milna mushkil hai</b>.</div>
-<p><b>4. Offer</b></p><div class="msg">Iski price <b>sirf 150 Rs roz</b> hai, aur pehle <b>1 week FREE trial</b> bhi hai.</div>
-<p><b>5. Close</b></p><div class="msg"><b>Demo aur trial link send kar doon?</b></div>
+const LR_SCRIPT = `<details class="script" open dir="rtl" style="text-align:right;font-family:'Noto Nastaliq Urdu','Jameel Noori Nastaleeq','Noto Naskh Arabic',serif;line-height:2"><summary><b>📞 کال اسکرپٹ: ڈرائی فروٹ اور دال</b> <span class="hint">مقصد: واٹس ایپ پر ڈیمو بھیجنے کی ہاں</span></summary>
+<p><b>1۔ تعارف</b></p><div class="msg">السلام علیکم! میں اقرا، The RBs Solutions سے۔ ہم نے بزنس کے لیے ChatGPT جیسی چیٹ ایپ بنائی ہے۔ آپ اپنے بزنس کے بارے میں جو بھی پوچھنا چاہیں، بس لکھیں، اور جواب آپ کے اپنے حساب سے سامنے آ جاتا ہے۔ جیسے آپ لکھیں: <b>"کس سے پیسے لینے ہیں؟"</b></div>
+<p><b>2۔ ان سے پوچھیں</b></p><div class="msg">آپ اپنے بزنس کے بارے میں ایپ سے کیا کیا پوچھنا چاہیں گے؟ ہم آپ کے لیے اسی حساب سے بنا دیں گے۔</div>
+<p class="hint">رکیں، سنیں، اور ان کی ہر بات نوٹ میں لکھ لیں۔</p>
+<p><b>3۔ ان کا جواب سن کر</b></p><div class="msg">ٹھیک ہے، میں نے لکھ لیا ہے۔ آپ کی ضرورت میں اپنی ٹیم سے شیئر کرتی ہوں اور جلد آپ کو اپڈیٹ کروں گی۔ ابھی ہماری ایپ کیا کیا کر رہی ہے، وہ بھی بتا دیتی ہوں۔</div>
+<p><b>4۔ ہماری ایپ ابھی یہ کر رہی ہے</b></p>
+<table class="mini" style="width:100%;border-collapse:collapse;font-size:14px"><tr><th>مسئلہ</th><th>آپ لکھیں</th><th>ایپ بتائے</th></tr>
+<tr><td>ادھار پھنس جاتا ہے</td><td>کس سے پیسے لینے ہیں؟</td><td>نام، رقم اور کتنے دن لیٹ۔ یاد دہانی کا میسج بھی تیار</td></tr>
+<tr><td>ادھار حد سے زیادہ</td><td>اچھرہ 1 بوری مونگ</td><td>بل سے پہلے وارننگ: حد 200,000، بقایا 208,200</td></tr>
+<tr><td>من، بوری، کلو میں غلطی</td><td>ملتان 2 بوری چنا دال</td><td>کلو اور ریٹ خود لگتا ہے، بھرا ہوا بل کھل جاتا ہے۔ بس چیک کریں اور سبمٹ کریں</td></tr>
+<tr><td>کس گودام میں کتنا مال</td><td>بادام کتنا پڑا ہے؟</td><td>کل 710 کلو: مین گودام 610، دکان 100</td></tr>
+<tr><td>ہر پارٹی کا الگ ریٹ</td><td>ملتان کو چنا دال کا ریٹ؟</td><td>اس پارٹی کا پچھلا ریٹ اور تاریخ</td></tr>
+<tr><td>مال پڑا پڑا پرانا</td><td>کون سا مال نہیں بک رہا؟</td><td>انجیر 200 کلو، اور اس میں پھنسی رقم 6 لاکھ</td></tr>
+<tr><td>سپلائر کا حساب</td><td>سپلائر کو کتنے دینے ہیں؟</td><td>ہر سپلائر کا نام اور رقم</td></tr>
+<tr><td>اصل منافع کا پتا نہیں</td><td>آج کی کلوزنگ؟</td><td>سیل، وصولی، خرچہ اور منافع، ایک ہی جگہ</td></tr>
+<tr><td>منشی پر چھوڑنا</td><td>منشی منافع پوچھے</td><td>ایپ نہیں بتاتی۔ وہ بل بنا سکتا ہے، مگر بل کینسل نہیں کر سکتا اور خرید سے کم پر نہیں بیچ سکتا</td></tr></table>
+<p><b>پھر یہ کہیں</b></p><div class="msg">اور چیٹ کے پیچھے پورا سافٹ ویئر ہے: خریداری، کرایہ اور مزدوری سمیت مال کی اصل لاگت، گودام، اکاؤنٹس اور تمام رپورٹس۔ سوال چیٹ میں پوچھیں، کام پوری ایپ میں کریں۔</div>
+<p><b>5۔ ڈیمو</b></p><div class="msg">میں ابھی واٹس ایپ پر چھوٹا سا ڈیمو بھیج رہی ہوں، آپ وہ دیکھ لیں۔ جلد ہماری ٹیم کا ممبر آپ کے پاس آئے گا اور آپ کو گائیڈ بھی کر دے گا۔</div>
+<p><b>6۔ آفر</b></p><div class="msg">7 دن فری ہے۔ شروع کا ڈیٹا ہم خود ڈالتے ہیں۔ پسند آئے تو روز کے صرف 150 روپے، یعنی 4,500 روپے مہینہ۔</div>
+<p><b>اگر وہ کہیں</b></p>
+<table class="mini" style="width:100%;border-collapse:collapse;font-size:14px"><tr><th>وہ کہیں</th><th>آپ کہیں</th></tr>
+<tr><td>کیا یہ ChatGPT ہے؟</td><td>نہیں، یہ ہماری اپنی ایپ ہے، Python میں بنی ہوئی۔ ChatGPT دنیا کی باتیں بتاتا ہے، یہ صرف آپ کے بزنس کا حساب بتاتی ہے۔</td></tr>
+<tr><td>کیا یہ ابھی چل رہی ہے؟</td><td>جی، چل رہی ہے۔ ڈیمو اسی ایپ کا ہے۔ ٹرائل میں آپ اسے اپنے ڈیٹا پر چلائیں گے۔</td></tr>
+<tr><td>مجھے کمپیوٹر نہیں آتا</td><td>واٹس ایپ پر میسج لکھ لیتے ہیں نا؟ بس ویسے ہی لکھنا ہے۔ فون پر بھی چلتی ہے۔</td></tr>
+<tr><td>رجسٹر ٹھیک ہے</td><td>رجسٹر رکھیں۔ بس دیکھ لیں کہ ایک سوال لکھنے سے پورا حساب کیسے سامنے آتا ہے۔</td></tr>
+<tr><td>کھاتہ ایپ ہے</td><td>اچھی بات ہے۔ اس میں ادھار کے ساتھ اسٹاک، بل اور منافع بھی ہے، اور آپ سوال لکھ کر پوچھ سکتے ہیں۔</td></tr>
+<tr><td>سافٹ ویئر ہے</td><td>بہت اچھا۔ اس میں رپورٹ ڈھونڈنی پڑتی ہے یا سوال لکھ کر جواب مل جاتا ہے؟</td></tr>
+<tr><td>ڈیٹا کون ڈالے گا؟</td><td>شروع کے 50 آئٹمز اور 10 گاہک ہم خود ڈالتے ہیں۔</td></tr>
+<tr><td>ڈیٹا محفوظ ہے؟</td><td>ہر کلائنٹ کا حساب الگ ہے۔ پاس ورڈ آپ کے پاس رہتا ہے۔</td></tr>
+<tr><td>کتنے کا ہے؟</td><td>روز کے صرف 150 روپے، یعنی 4,500 مہینہ۔ پہلے 7 دن فری۔</td></tr>
+<tr><td>ابھی ٹائم نہیں</td><td>کوئی بات نہیں، ڈیمو بھیج دیتی ہوں۔ کل کس وقت کال کروں؟</td></tr>
+<tr><td>نہیں چاہیے</td><td>ٹھیک ہے، وقت دینے کا شکریہ۔</td></tr></table>
 </details>`;
 
 function api(fn, ...args){
