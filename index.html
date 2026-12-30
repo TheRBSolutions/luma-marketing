@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-30.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-30.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -766,6 +766,13 @@ function detBanner(l){
     <b>✅ Dekh li:</b> "Kya hum apni team se kisi ko bhej dein jo aa kar app chalu kar de, aap ka data (customers, udhaar, maal) daal kar? Kis din aur kis waqt aayein?"</div>
     <div class="hint" style="margin-top:6px">🚗 Team bhejo = haan (din aur waqt note mein likhein, Arslan visit karega) · 📵 = nahi utha / baad mein (kal phir) · ❄️ = interested nahi</div></div>`;
 }
+const FU_SCRIPT = `<details class="script" open><summary><b>🔁 Follow-up call script</b> <span class="hint">Pehle baat nahi ho saki thi · Goal: WhatsApp par video + link bhejne ki YES</span></summary>
+<p><b>1. Salam + yaad dilayein</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon. Pehle bhi call ki thi, shayad aap busy thay. <b>Bas 1 minute lunga/lungi.</b></div>
+<p><b>2. Ek line mein</b></p><div class="msg">Hamari <b>Luma App</b> se aap apna stock, bill, udhaar aur roz ka munafa <b>mobile ya laptop</b> par dekh sakte hain. Udhaar ka reminder WhatsApp par khud chala jata hai.</div>
+<p><b>3. Offer</b></p><div class="msg">Is mahine pehle 10 clients ke liye <b>2,500 Rs mahana</b> (asal 5,000), aur <b>1 week FREE trial</b>.</div>
+<p><b>4. Close</b></p><div class="msg"><b>Main aap ko WhatsApp par 3 minute ki video aur app ka link bhej doon? Aaram se dekh lijiye ga.</b></div>
+<p class="hint">Abhi time nahi: "Kab call karun?" poochein aur note mein likhein. Pehle se software: "Kaunsa? Hamara WhatsApp AI aur udhaar reminder bhi dekh lein."</p>
+</details>`;
 const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call script</b> <span class="hint">Goal: a YES to sending the demo + trial link on WhatsApp</span></summary>
 <p><b>1. Salam</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon.</div>
 <p><b>2. Software batayein</b></p><div class="msg">Hamare paas ek <b>special software package, Luma App</b> hai, jis se aap apna <b>poora business mobile ya laptop se bhi</b> easily manage kar sakte hain.
@@ -1099,9 +1106,12 @@ const isNR2 = l => String(l.task || '').indexOf('nr2') === 0;
 function toggleNR(){ S.nrMode = !S.nrMode; S.open = null; if (isDial()) { dialSnap(); S.dialLead = ''; } renderMain(); }
 const isDet = l => String(l.task || '').indexOf('det') === 0 && !DONE_ST.includes(l.status);
 /* the area being called now: the one the rep tapped while it still has numbers, else the next area (in list order) that has some */
+function newPhase(){ return S.leads.some(l => (!l.rep || repKey(l.rep) === repKey(S.name)) && l.status === 'New' && !isDue(l) && !isNR3(l) && !isVisit(l)); }
 function areaPick(){
   const mine = l => !l.rep || repKey(l.rep) === repKey(S.name);
-  const n = {}; S.leads.filter(l => mine(l) && !isNR3(l) && (isVisit(l) || isDue(l) || l.status === 'New')).forEach(l => { const k = areaOf(l); n[k] = (n[k] || 0) + 1; });
+  // new numbers first, area by area; follow-ups only once every new number is called
+  const newOn = newPhase();
+  const n = {}; S.leads.filter(l => mine(l) && !isNR3(l) && !isVisit(l) && !isDet(l) && (newOn ? l.status === 'New' && !isDue(l) : isDue(l))).forEach(l => { const k = areaOf(l); n[k] = (n[k] || 0) + 1; });
   const pick = getStore('ld_area3_' + repKey(S.name)) || '';
   if (pick && n[pick]) return pick;
   return AREAS.map(a => a[0]).concat('out').find(k => n[k]) || '';
@@ -1120,10 +1130,11 @@ function repQueue(){
   const byArea = arr => arr.map((l, i) => [l, i]).sort((x, y) => areaRank(areaOf(x[0])) - areaRank(areaOf(y[0])) || x[1] - y[1]).map(x => x[0]);
   if (S.nrMode) return S.leads.filter(l => mine(l) && isNR3(l)).sort((a, b) => String(a.task).localeCompare(String(b.task)));
   const det = due.filter(isDet);   // 📨 details sent by Admin: called first, from any area
-  const all = byArea(visits).concat(byArea(due.filter(l => !isDet(l))), byArea(fresh)).filter(l => !isNR3(l));
+  // new numbers first (area by area); follow-ups wait until every new number is called. 2nd 'no answer' today (nr2) = follow-up later today
+  const all = (newPhase() ? byArea(fresh) : byArea(due.filter(l => !isDet(l)))).filter(l => !isNR3(l));
   const pick = areaPick();
   const area = pick ? all.filter(l => areaOf(l) === pick) : all;   // only this area's numbers; the next area comes when it is finished
-  return det.concat(area.filter(l => !isNR2(l)), area.filter(isNR2));   // 2nd 'no answer' today: tried again after the rest of the area
+  return det.concat(byArea(visits), area.filter(l => !isNR2(l)), area.filter(isNR2));   // 2nd 'no answer' today: tried again after the rest of the area
 }
 function areaChips(mine){
   const open = mine.filter(l => !DONE_ST.includes(l.status) && !isNR3(l));
@@ -1284,7 +1295,7 @@ function leadBody(l){
       </div>`}
       <div id="callstate"></div>
       ${S.role === 'rep' && isDet(l) ? detBanner(l) : ''}
-      ${S.role === 'rep' && !isDet(l) && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status !== 'Interested' && !isDesk() ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
+      ${S.role === 'rep' && !isDet(l) && (S.landlineRep || /^(khan|mushtaq|iqra)$/i.test(String(S.name || '').trim())) ? (l.status === 'Follow-up' ? FU_SCRIPT : l.status !== 'Interested' && !isDesk() ? LR_SCRIPT : LR_SCRIPT.replace('<details class="script" open>', '<details class="script">')) : ''}
       ${isVisit(l) && S.role === 'rep' ? `<div class="passed" style="background:#f5f3ff;border-color:#c4b5fd;color:#4c1d95"><div style="font-size:1.15em;font-weight:700">📍 CALL FOR A VISIT · first task today</div>
         <div>Salam, ${esc(cap(S.name))} TheRBSolutions se. Aap ne Luma ERP (hisaab-kitaab software) mein interest dikhaya tha. Hamari team aap ki shop par aa kar 10 minute mein free demo dikha sakti hai. <b>Kis din aur kis waqt aana theek rahega?</b></div>
         <div class="hint" style="margin-top:4px"><b>1 Hot</b> = visit agreed: write the day + time in the note · <b>2</b> = not picking (stays on the list) · <b>3 Cold</b> = no visit${l.passedFrom ? ' · first called by ' + esc(cap(l.passedFrom)) : ''}</div></div>` : ''}
