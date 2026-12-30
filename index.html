@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-29.5';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-30.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -1075,12 +1075,12 @@ function matchQ(l, q){ q = q.trim().toLowerCase(); if (!q) return true;
   return [l.name, l.phone, l.category, l.address, l.id, l.rep, l.updatedBy, l.passedFrom, l.notes].join(' ').toLowerCase().includes(q); }
 
 /* ===== Areas: call one market at a time, so the shops that say yes can be visited the same day ===== */
-const AREAS = [   // Iqra calls area by area in this order (Hall Road, McLeod Road first)
-  ['hall', 'Hall Road', /hall r/i],
-  ['mcleod', 'McLeod Road', /mcleod|nicholson|laxmi|garhi shahu|^h8c/i],
+const AREAS = [   // Iqra calls area by area in this order (Akbari Mandi, Shah Alam, McLeod Road first)
   ['akbari', 'Akbari Mandi', /akbari|circular|tung|tang ba|azad bazar|lal haveli|yasrab|yathrib|gur mandi|nohrian|kucha|mochi|^h8h/i],
-  ['urdu', 'Urdu Bazar', /urdu bazar|kabeer|anarkali|alkarim|al-kareem|al kareem|ghazni|habib plaza|^h8f/i],
   ['azam', 'Azam / Shah Alam', /azam|kotwali|shah ?alam|shahalmi|ainak|kashmir block|baba cent/i],
+  ['mcleod', 'McLeod Road', /mcleod|nicholson|laxmi|garhi shahu|^h8c/i],
+  ['hall', 'Hall Road', /hall r/i],
+  ['urdu', 'Urdu Bazar', /urdu bazar|kabeer|anarkali|alkarim|al-kareem|al kareem|ghazni|habib plaza|^h8f/i],
   ['brandreth', 'Brandreth Rd', /brandreth|gawalmandi|naulakha|ram gali/i],
   ['badami', 'Badami Bagh', /badami|mahboob|data nagar|bilal ganj/i],
   ['nila', 'Nila Gumbad', /nila gumbad|neela gumbad|nila gunbad/i],
@@ -1091,8 +1091,8 @@ function areaOf(l){
   return 'out';   // outside Lahore or no address: phone/WhatsApp only, called last
 }
 const areaName = k => (AREAS.find(a => a[0] === k) || [k, k === 'out' ? 'Outside / unknown' : k])[1];
-const areaRank = k => { const pick = getStore('ld_area2_' + repKey(S.name)) || ''; if (pick && k === pick) return -1; const i = AREAS.findIndex(a => a[0] === k); return i < 0 ? 99 : i; };
-function setArea(k){ store('ld_area2_' + repKey(S.name), k); S.open = null; if (isDial()) { dialSnap(); S.dialLead = ''; } renderMain(); }
+const areaRank = k => { const pick = getStore('ld_area3_' + repKey(S.name)) || ''; if (pick && k === pick) return -1; const i = AREAS.findIndex(a => a[0] === k); return i < 0 ? 99 : i; };
+function setArea(k){ store('ld_area3_' + repKey(S.name), k); S.open = null; if (isDial()) { dialSnap(); S.dialLead = ''; } renderMain(); }
 /* 📵 not answering: 'nr1' tomorrow, 'nr2' again today at the end of the area, 'nr3' off the calling list (own list) */
 const isNR3 = l => String(l.task || '').indexOf('nr3') === 0 && !DONE_ST.includes(l.status);
 const isNR2 = l => String(l.task || '').indexOf('nr2') === 0;
@@ -1102,7 +1102,7 @@ const isDet = l => String(l.task || '').indexOf('det') === 0 && !DONE_ST.include
 function areaPick(){
   const mine = l => !l.rep || repKey(l.rep) === repKey(S.name);
   const n = {}; S.leads.filter(l => mine(l) && !isNR3(l) && (isVisit(l) || isDue(l) || l.status === 'New')).forEach(l => { const k = areaOf(l); n[k] = (n[k] || 0) + 1; });
-  const pick = getStore('ld_area2_' + repKey(S.name)) || '';
+  const pick = getStore('ld_area3_' + repKey(S.name)) || '';
   if (pick && n[pick]) return pick;
   return AREAS.map(a => a[0]).concat('out').find(k => n[k]) || '';
 }
