@@ -342,7 +342,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-30.2';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-30.3';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -729,7 +729,7 @@ function finalOfferText(u, p) {
     '1. Luma ERP software mein aap apna full business easily manage kar sakte hain.\n' +
     '2. Saath mein free online store bhi bana kar dein geh.\n' +
     '3. Aur WhatsApp ke saath bhi hamara software link ho sakta hai.\n\n' +
-    '🎁 1 week FREE trial hai, aur is mahine sirf 2,500 Rs. Yeh promotion discount is mahine sirf pehle 10 clients ke liye hai.\n\n' +
+    '🎁 1 week FREE trial hai. Price sirf 150 Rs roz (din ka ek chai ka kharcha).\n\n' +
     '👉 Aap abhi khud hamara software test kar lein:\n' + DEMO_URL + '\nUsername: ' + u + '\nPassword: ' + p + '\n\n' +
     'Koi sawal ho to isi number par message kar dein.\n' +
     'Make your Business Easy & Modern ✨';
@@ -769,7 +769,7 @@ function detBanner(l){
 const FU_SCRIPT = `<details class="script" open><summary><b>🔁 Follow-up call script</b> <span class="hint">Pehle baat nahi ho saki thi · Goal: WhatsApp par video + link bhejne ki YES</span></summary>
 <p><b>1. Salam + yaad dilayein</b></p><div class="msg">Assalam-o-Alaikum! Main <b>The RBs Solutions, Lahore</b> se bol raha/rahi hoon. Pehle bhi call ki thi, shayad aap busy thay. <b>Bas 1 minute lunga/lungi.</b></div>
 <p><b>2. Ek line mein</b></p><div class="msg">Hamari <b>Luma App</b> se aap apna stock, bill, udhaar aur roz ka munafa <b>mobile ya laptop</b> par dekh sakte hain. Udhaar ka reminder WhatsApp par khud chala jata hai.</div>
-<p><b>3. Offer</b></p><div class="msg">Is mahine pehle 10 clients ke liye <b>2,500 Rs mahana</b> (asal 5,000), aur <b>1 week FREE trial</b>.</div>
+<p><b>3. Offer</b></p><div class="msg">Sirf <b>150 Rs roz</b>, aur pehle <b>1 week FREE trial</b>.</div>
 <p><b>4. Close</b></p><div class="msg"><b>Main aap ko WhatsApp par 3 minute ki video aur app ka link bhej doon? Aaram se dekh lijiye ga.</b></div>
 <p class="hint">Abhi time nahi: "Kab call karun?" poochein aur note mein likhein. Pehle se software: "Kaunsa? Hamara WhatsApp AI aur udhaar reminder bhi dekh lein."</p>
 </details>`;
@@ -789,7 +789,7 @@ const LR_SCRIPT = `<details class="script" open><summary><b>📞 First call scri
 </ul>
 Saath mein <b>free online store</b>, aur <b>WhatsApp AI</b>: apna stock ya udhaar WhatsApp par poochein, foran jawab.
 Yeh <b>Python framework</b> par bana hai, jo <b>international hazaron companies</b> use karti hain. Is mein <b>har tarah ke features</b> hain, aur aap ise <b>apne hisaab se change</b> bhi karwa sakte hain. Itna complete software <b>is price par Pakistan mein milna mushkil hai</b>.</div>
-<p><b>4. Offer</b></p><div class="msg">Waise iski price <b>5,000 Rs mahana</b> hai, lekin is mahine <b>pehle 10 clients</b> ke liye <b>sirf 2,500 Rs</b>, balkay <b>1 week FREE trial</b> bhi hai.</div>
+<p><b>4. Offer</b></p><div class="msg">Iski price <b>sirf 150 Rs roz</b> hai, aur pehle <b>1 week FREE trial</b> bhi hai.</div>
 <p><b>5. Close</b></p><div class="msg"><b>Demo aur trial link send kar doon?</b></div>
 </details>`;
 
@@ -1301,7 +1301,7 @@ function leadBody(l){
         <div class="hint" style="margin-top:4px"><b>1 Hot</b> = visit agreed: write the day + time in the note · <b>2</b> = not picking (stays on the list) · <b>3 Cold</b> = no visit${l.passedFrom ? ' · first called by ' + esc(cap(l.passedFrom)) : ''}</div></div>` : ''}
       ${l.response === 'Final offer sent' && S.role === 'rep' ? `<div class="passed" style="background:#ecfdf5;border-color:#6ee7b7;color:#065f46"><div style="font-size:1.15em;font-weight:700">📞 FINAL CALL: call this one first</div>
         Admin ne WhatsApp par final offer + demo login bhej diya hai.<br>
-        <b>Kahein:</b> "Assalam-o-Alaikum! Aap ki Miss se ERP software ki baat hui thi? Rameez Butt sahab ne bhi aap ko kal software ki details send ki thi. Actually, ek to hum aap ka <b>free online store</b> bhi bana sakte hain. Doosra, hamare ERP se aap apna <b>business easily manage</b> kar sakte hain: is mein sab kuch hai, <b>sales, purchase, stock, billing, accounts</b>. Aur <b>WhatsApp ke saath AI</b> hai: jo poochein ge, foran jawab mile ga. Special promotion hai: <b>1 week FREE trial</b>, aur pehla mahina <b>sirf 2,500 Rs</b>, phir 5,000 Rs only."<br>
+        <b>Kahein:</b> "Assalam-o-Alaikum! Aap ki Miss se ERP software ki baat hui thi? Rameez Butt sahab ne bhi aap ko kal software ki details send ki thi. Actually, ek to hum aap ka <b>free online store</b> bhi bana sakte hain. Doosra, hamare ERP se aap apna <b>business easily manage</b> kar sakte hain: is mein sab kuch hai, <b>sales, purchase, stock, billing, accounts</b>. Aur <b>WhatsApp ke saath AI</b> hai: jo poochein ge, foran jawab mile ga. Special promotion hai: <b>1 week FREE trial</b>, phir <b>sirf 150 Rs roz</b>."<br>
         <b>Phir result save karein:</b> haan → Interested + note, nahi → reason likhein, nahi utha → Not picking.</div>` : ''}
       ${l.passedFrom ? `<div class="passed">${/^Handed over/.test(l.passedFrom)?'🤝 '+esc(l.passedFrom.replace(/^Handed over · /,'Handed over from ')):'📵 '+esc(l.passedFrom.replace(/^Not picking · /, 'Not picked — from '))}</div>` : ''}
       ${admin ? `${l.address ? `<div class="kv"><b>Address</b>${esc(l.address)}</div>` : ''}
@@ -1968,7 +1968,7 @@ const AFU_MSG = {
   seen: [
     "Assalam-o-Alaikum! Umeed hai aap ne Luma App ki details dekh li hongi. Koi sawal ho to bataiye, chahein to main 5 minute mein phone par demo samjha deta hoon. 🙂",
     "Assalam-o-Alaikum! Ek choti si baat: Luma mein udhaar wale customers ko WhatsApp par khud reminder chala jata hai, paisa jaldi wapas aata hai. 1 hafta FREE try kar ke dekhein? Setup hum free kar denge.",
-    "Assalam-o-Alaikum! Aap ka 1 hafta FREE trial abhi bhi available hai, aur is mahine 2,500 Rs wala offer bhi. Jab bhi chahein, bas 'Haan' likh dein. Shukriya! 🙏"],
+    "Assalam-o-Alaikum! Aap ka 1 hafta FREE trial abhi bhi available hai, phir sirf 150 Rs roz. Jab bhi chahein, bas 'Haan' likh dein. Shukriya! 🙏"],
   notseen: [
     "Assalam-o-Alaikum! Humne Luma App ka 3 minute ka video bheja tha, waqt mile to zaroor dekhein 👇\n{website}\n— The RBs Solutions, Lahore",
     "Assalam-o-Alaikum! Shayad message miss ho gaya ho. Luma App (stock, udhaar, billing) ka 3 minute video:\n{website}\n🎁 1 hafta FREE trial",
