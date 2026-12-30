@@ -343,7 +343,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-30.8';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2026-12-30.9';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -501,7 +501,7 @@ setInterval(() => {
 }, 1000);
 const QUICK = {hot: ['🔥', 'Hot', 'Send Details', 'Interested: send demo'], warm: ['🌤️', 'Warm', 'Answered - Call later', 'Call again in 2 days'], cold: ['❄️', 'Cold', 'Negative - Other', 'Not interested'], none: ['📵', 'Busy / Not responding', 'No Response - Not Picking', 'Not responding, busy or off']};
 const QKEYS = ['hot', 'none', 'cold'];
-const NR_SUBS = [['🔕', 'Not responding', 'No Response - Not Picking'], ['📞', 'Busy', 'No Response - Busy'], ['📴', 'Off', 'No Response - Switched Off']];   // after 'Not responding': which one
+const NR_SUBS = [['📞', 'Busy', 'No Response - Busy'], ['🔕', 'Not responding', 'No Response - Not Picking'], ['📴', 'Off', 'No Response - Switched Off']];   // after 'Not responding': which one
 function nrSub(i){ const d = S.draft; if (!d) return; d.response = NR_SUBS[i][2]; d.nrPicked = true; d.followUp = addDays(1); if (isDial()) renderDial(); else renderCards();
   setTimeout(() => { const t = $('#qnote'); if (t) { t.focus(); t.scrollIntoView({block: 'center'}); } }, 30); }
 /* landline / desk reps get the 3 quick buttons; the name check also covers a list saved by an older version */
@@ -2189,7 +2189,7 @@ document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (e.key === ' ') { e.preventDefault(); if (!e.repeat) deskTimer(); return; }
-  if (isLR() && S.draft && S.draft.quick === 'none' && !S.draft.nrPicked && /^[123]$/.test(k)) { e.preventDefault(); nrSub(Number(k) - 1); return; }   // after 2: 1 Not responding, 2 Busy, 3 Off
+  if (isLR() && S.draft && S.draft.quick === 'none' && !S.draft.nrPicked && /^[123]$/.test(k)) { e.preventDefault(); nrSub(Number(k) - 1); return; }   // after 2: 1 Busy, 2 Not responding, 3 Off
   if (isLR() && /^[1-3]$/.test(k)) { e.preventDefault(); quickPick(QKEYS[Number(k) - 1]); return; }
   if (/^[1-8]$/.test(k)) { e.preventDefault(); const v = DESK_KEYS[Number(k) - 1]; if (S.draft.response !== v) pickOpt(v);
     if (v === 'Negative - Already Using Software') setTimeout(() => { const i = $('#swname'); if (i) i.focus(); }, 50); return; }
