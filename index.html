@@ -343,7 +343,7 @@ const repKey = n => String(n || '').trim().toLowerCase().replace(/\s+/g, ' ');
 const commissionOf = r => Math.round((r.closed || 0) * (REP_PRICE[repKey(r.name)] ?? PRICE_DEFAULT) * COMMISSION_RATE);
 
 const SHOW_LEADS_LEFT = false;   // reps don't see how many new numbers are left (admin sees it on Home)
-const APP_VERSION = '2026-12-30.9';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
+const APP_VERSION = '2027-01-01.1';   // bump on every push; must be >= MIN_APP_VERSION in Code.gs
 const RUSH_CALLS = 5, RUSH_MINUTES = 7.5;
 const DAILY_TARGET = 20;
 const LANDLINE_TARGET = 50;     // Mushtaq: 50 phone calls a day (all kinds)          // NEW leads per rep per day (follow-ups and interested follow-ups are extra)
@@ -760,7 +760,13 @@ const DIAL_SCRIPT = `<div class="script"><b>📞 Call script</b>
 <p class="hint">Phir printed sheet se: Benefits → Offer → Close.</p></div>`;
 /* 📨 the day after Admin sent the details: Iqra checks "seen?" and asks to send our team (visit + setup with their data) */
 function detBanner(l){
-  const n = Number((String(l.task).match(/^det(\d)/) || [])[1]) || 1, sent = String(l.task).split(' ')[1] || '';
+  const n = Number((String(l.task).match(/^(?:det|lcs)(\d)/) || [])[1]) || 1, sent = String(l.task).split(' ')[1] || '';
+  if (String(l.task).indexOf('lcs') === 0) return `<div style="border:3px solid #7c3aed;background:#f5f3ff;border-radius:12px;padding:10px 12px;margin:8px 0">
+    <div style="font-size:17px;font-weight:800;color:#6d28d9">💬 LUMA CHAT SENT: naye saal ka message aur video WhatsApp par bheja gaya${sent ? ' (' + esc(fmtDate(sent)) + ')' : ''} · call ${n} of 3</div>
+    <div style="margin-top:6px;line-height:1.7"><b>1. Poochein:</b> "Assalam-o-Alaikum! Hum ne aap ko WhatsApp par naye saal ki khushkhabri bheji thi: ab hamari Luma App ChatGPT ki tarah chalti hai. Kya aap ne video dekh li?"<br>
+    <b>👀 Nahi dekhi:</b> "Kindly dekh lein, chhoti si video hai. Aap sawal likhein, jaise 'Kis se paise lene hain?', aur jawab foran aa jata hai. Ya hum apni team se kisi ko bhej dein jo dukaan par aa kar dikha de?"<br>
+    <b>✅ Dekh li:</b> "Kya hum apni team se kisi ko bhej dein jo aa kar app chalu kar de, aap ka data daal kar? Kis din aur kis waqt aayein?"</div>
+    <div class="hint" style="margin-top:6px">🚗 Team bhejo = haan (din aur waqt note mein likhein, Arslan visit karega) · 📵 = nahi utha / baad mein (kal phir) · ❄️ = interested nahi</div></div>`;
   return `<div style="border:3px solid #f59e0b;background:#fffbeb;border-radius:12px;padding:10px 12px;margin:8px 0">
     <div style="font-size:17px;font-weight:800;color:#b45309">📨 Follow-up: details WhatsApp par bheji gayi thi${sent ? ' (' + esc(fmtDate(sent)) + ')' : ''} · call ${n} of 3</div>
     <div style="margin-top:6px;line-height:1.7"><b>1. Poochein:</b> "Assalam-o-Alaikum! Kal hum ne aap ko WhatsApp par Luma App ki video aur details bheji thi. Kya aap ne dekh li?"<br>
@@ -1121,7 +1127,7 @@ function setArea(k){ store('ld_area3_' + repKey(S.name), k); S.open = null; if (
 const isNR3 = l => String(l.task || '').indexOf('nr3') === 0 && !DONE_ST.includes(l.status);
 const isNR2 = l => String(l.task || '').indexOf('nr2') === 0;
 function toggleNR(){ S.nrMode = !S.nrMode; S.open = null; if (isDial()) { dialSnap(); S.dialLead = ''; } renderMain(); }
-const isDet = l => String(l.task || '').indexOf('det') === 0 && !DONE_ST.includes(l.status);
+const isDet = l => /^(det|lcs)\d/.test(String(l.task || '')) && !DONE_ST.includes(l.status);   // det = details sent, lcs = Luma Chat sent
 /* the area being called now: the one the rep tapped while it still has numbers, else the next area (in list order) that has some */
 function newPhase(){ return S.leads.some(l => (!l.rep || repKey(l.rep) === repKey(S.name)) && l.status === 'New' && !isDue(l) && !isNR3(l) && !isVisit(l)); }
 function areaPick(){
@@ -1950,6 +1956,13 @@ function paneHome(){
     .filter(r => r.calls || r.active).sort((a, b) => (b.won || 0) - (a.won || 0) || (b.interested || 0) - (a.interested || 0) || (b.calls || 0) - (a.calls || 0));
   const flag = (v, warnAt, badAt) => v === '—' ? '' : (parseInt(v) >= badAt ? 'bad' : parseInt(v) >= warnAt ? 'warn' : '');
   const fresh = S.leads.filter(l => repKey(l.rep) === 'admin' && l.status === 'Interested');
+  const intAll = S.leads.filter(l => l.status === 'Interested' && !/^lcs\d/.test(String(l.task || '')));
+  const lcsBox = `<div class="box" style="border:2px solid #7c3aed">
+    <h4 style="margin:0 0 6px">💬 Luma Chat sent → Iqra calls today</h4>
+    <div class="hint" style="margin-bottom:6px">After you send the Luma Chat message + video, give these to Iqra: she calls each one today (seen the video? send our team?). A yes goes to Arslan. Paste Lead IDs, or fill all ${intAll.length} interested.</div>
+    <textarea id="lcsIds" class="in" rows="2" style="width:100%" placeholder="L0004, L0013, …"></textarea>
+    <div style="margin-top:6px;display:flex;gap:6px;flex-wrap:wrap"><button class="btn" onclick="lcsFill()">Fill all interested</button>
+    <button class="btn primary" onclick="lcsGo()">💬 Give to Iqra for today</button></div></div>`;
   const freshBox = fresh.length ? `<div class="box" style="border:2px solid #16a34a">
     <h4 style="margin:0 0 6px">📥 New interested from Iqra: send details (${fresh.length})</h4>
     <div class="hint" style="margin-bottom:6px">Tap 📨 Send details: WhatsApp opens with the video, modules, demo login and office. Tomorrow Iqra calls them: seen? send our team? A yes goes to Arslan to visit.</div>
@@ -1959,7 +1972,7 @@ function paneHome(){
         <td style="white-space:nowrap">${wa ? `<a class="btn wa sm2" target="_blank" href="https://api.whatsapp.com/send?phone=${wa}&text=${encodeURIComponent(WA_TEMPLATE)}" onclick="detailsGo('${l.id}')">📨 Send details</a>` : '<span class="hint">No WhatsApp number</span>'}
         <button class="btn sm2" onclick="detailsGo('${l.id}', true)" title="Already sent from your phone">✓ Already sent</button></td></tr>`; }).join('')}
     </table></div></div>` : '';
-  $('#pane').innerHTML = freshBox + `
+  $("#pane").innerHTML = freshBox + lcsBox + `
   <div class="kpis">
     <div class="kpi ${runCls}"><div class="kl">Fresh leads runway</div><div class="kn">${days === null ? '—' : days + ' day' + (days === 1 ? '' : 's')}</div>
       <div class="ks">${newLeft} new numbers left · ~${per}/day called${days !== null && days <= 7 ? ' · <b>add more leads soon</b>' : ''}</div></div>
@@ -2037,6 +2050,14 @@ async function afuEnd(id, how){
   } catch(e){ toast(e.message, true); }
 }
 /* Interested from Iqra: Admin sent the details -> Iqra calls next day (seen? send our team?) -> a yes goes to Arslan */
+function lcsFill(){ $('#lcsIds').value = S.leads.filter(l => l.status === 'Interested' && !/^lcs\d/.test(String(l.task || ''))).map(l => l.id).join(', '); }
+async function lcsGo(){
+  const ids = String($('#lcsIds').value || '').toUpperCase().match(/L\d{3,5}/g) || [];
+  if (!ids.length) return toast('Paste Lead IDs first', true);
+  if (!confirm(ids.length + ' leads → Iqra today with the "Luma Chat sent" tag?')) return;
+  try { const done = await api('lumaChatSent', S.token, ids, 'iqra'); toast('💬 ' + done.length + ' given to Iqra for today'); $('#lcsIds').value = ''; await load(); }
+  catch(e){ toast(e.message, true); }
+}
 async function detailsGo(id, ask){
   if (ask && !confirm('Details already sent? Iqra will call them tomorrow.')) return;
   try { replaceLead(await api('detailsToVisitor', S.token, id)); toast('📞 Iqra calls them tomorrow: seen? team visit?'); if (S.tab === 'home') paneHome(); else renderMain(); }
